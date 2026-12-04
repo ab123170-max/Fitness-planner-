@@ -1,0 +1,474 @@
+import React, { useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Bell,
+  Check,
+  Database,
+  Download,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Upload,
+} from 'lucide-react';
+import { PWAInstallButton } from '../components/PWAInstallButton';
+import { useFitness } from '../context/FitnessContext';
+import {
+  createFullBackup,
+  restoreFromBackup,
+  validateBackupPayload,
+} from '../db/database';
+import { GOAL_LABELS } from '../utils/fitnessMath';
+
+export const ProfileScreen: React.FC = () => {
+  const { profile, settings, toggleTheme, updateSettings, setScreen } = useFitness();
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Athlete Profile & Preferences
+          </p>
+          <h1 className="mt-1 font-display text-3xl font-bold text-[#101828] dark:text-white">
+            {profile?.name || 'Athlete'}
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'profile_setup' })}
+          className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+        >
+          Edit Profile
+        </button>
+      </div>
+
+      {/* Profile Summary Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div>
+          <div className="text-xs text-slate-500">Goal</div>
+          <div className="mt-1 font-semibold text-sm">
+            {profile ? GOAL_LABELS[profile.primaryGoal] : 'Not set'}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-slate-500">Experience</div>
+          <div className="mt-1 font-semibold text-sm capitalize">
+            {profile?.experience || 'Beginner'}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-slate-500">Height / Weight</div>
+          <div className="mt-1 font-mono-num font-semibold text-sm">
+            {profile ? `${profile.heightCm}cm · ${profile.weightKg}kg` : '—'}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-slate-500">Daily Budget</div>
+          <div className="mt-1 font-mono-num font-semibold text-sm">
+            {profile ? `${profile.dailyMinutesAvailable} min` : '—'}
+          </div>
+        </div>
+      </div>
+
+      {/* Theme & Units */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            {settings.theme === 'dark' ? (
+              <Moon className="w-5 h-5 text-[#1769FF]" />
+            ) : (
+              <Sun className="w-5 h-5 text-[#1769FF]" />
+            )}
+            <div>
+              <div className="font-semibold text-sm">Appearance Theme</div>
+              <div className="text-xs text-slate-500">
+                Currently {settings.theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+          >
+            Switch to {settings.theme === 'dark' ? 'Light' : 'Dark'}
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div>
+            <div className="font-semibold text-sm">Weight Units</div>
+            <div className="text-xs text-slate-500">Kilograms (kg) or Pounds (lbs)</div>
+          </div>
+          <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            {(['kg', 'lbs'] as const).map((unit) => (
+              <button
+                key={unit}
+                type="button"
+                onClick={() => updateSettings({ weightUnit: unit })}
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold ${
+                  settings.weightUnit === unit
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Reminders & Backup Navigation */}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'reminders' })}
+          className="min-h-[68px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3 text-left hover:border-[#1769FF] transition"
+        >
+          <Bell className="w-5 h-5 text-[#1769FF] shrink-0" />
+          <div>
+            <div className="font-semibold text-sm">Daily Fitness Reminders</div>
+            <div className="text-xs text-slate-500">
+              Workouts, water, walking, stretching & sleep
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'settings_backup' })}
+          className="min-h-[68px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3 text-left hover:border-[#1769FF] transition"
+        >
+          <Database className="w-5 h-5 text-[#16A34A] shrink-0" />
+          <div>
+            <div className="font-semibold text-sm">Backup, Restore & Storage</div>
+            <div className="text-xs text-slate-500">
+              Export JSON, import backups & inspect local DB
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <PWAInstallButton variant="full" />
+    </div>
+  );
+};
+
+export const RemindersScreen: React.FC = () => {
+  const { settings, updateSettings, navigateTab } = useFitness();
+  const [permissionState, setPermissionState] = useState<string>(
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
+  const [testToast, setTestToast] = useState(false);
+
+  const handleRequestNotifications = async () => {
+    if (typeof Notification === 'undefined') {
+      setPermissionState('unsupported');
+      return;
+    }
+    const result = await Notification.requestPermission();
+    setPermissionState(result);
+    if (result === 'granted') {
+      await updateSettings({ notificationsEnabled: true });
+    }
+  };
+
+  const toggleReminder = async (id: string) => {
+    const next = settings.reminders.map((r) =>
+      r.id === id ? { ...r, enabled: !r.enabled } : r
+    );
+    await updateSettings({ reminders: next });
+  };
+
+  const updateReminderTime = async (id: string, time: string) => {
+    const next = settings.reminders.map((r) => (r.id === id ? { ...r, time } : r));
+    await updateSettings({ reminders: next });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigateTab('profile')}
+          aria-label="Back to profile"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <p className="text-xs font-semibold text-[#1769FF]">Daily Consistency</p>
+          <h1 className="font-display text-3xl font-bold">Reminder Settings</h1>
+        </div>
+      </div>
+
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="font-semibold text-sm">Browser Notifications</div>
+          <div className="text-xs text-slate-500">
+            Status: {permissionState} · In-app reminders are always active as fallback.
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={handleRequestNotifications}
+            className="min-h-[40px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+          >
+            {permissionState === 'granted' ? 'Notifications Enabled' : 'Enable Notifications'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTestToast(true);
+              setTimeout(() => setTestToast(false), 3000);
+            }}
+            className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+          >
+            Test Alert
+          </button>
+        </div>
+      </div>
+
+      {testToast && (
+        <div className="rounded-2xl bg-[#101828] text-white px-4 py-3 text-sm flex items-center justify-between">
+          <span>Sample In-App Reminder: Time for hydration & movement check.</span>
+          <Check className="w-4 h-4 text-[#16A34A]" />
+        </div>
+      )}
+
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+        {settings.reminders.map((rem) => (
+          <div key={rem.id} className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-semibold text-sm">{rem.label}</div>
+              <div className="text-xs text-slate-500">{rem.days.map((d) => d.slice(0, 3)).join(', ')}</div>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <input
+                type="time"
+                value={rem.time}
+                onChange={(e) => updateReminderTime(rem.id, e.target.value)}
+                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs font-mono-num"
+              />
+              <button
+                type="button"
+                onClick={() => toggleReminder(rem.id)}
+                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold ${
+                  rem.enabled
+                    ? 'bg-[#16A34A] text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {rem.enabled ? 'On' : 'Off'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export const SettingsBackupScreen: React.FC = () => {
+  const {
+    completedWorkouts,
+    weightHistory,
+    bodyMeasurements,
+    progressPhotos,
+    settings,
+    updateSettings,
+    reloadAllFromDatabase,
+    navigateTab,
+  } = useFitness();
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [restoreProfileFlag, setRestoreProfileFlag] = useState(true);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const downloadJson = (data: unknown, filename: string) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportFullBackup = async () => {
+    const payload = await createFullBackup();
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadJson(payload, `fitplanner-backup-${stamp}.json`);
+    await updateSettings({ lastBackupAt: payload.createdAt });
+    setErrorMessage(null);
+    setStatusMessage('Full device backup downloaded successfully.');
+  };
+
+  const handleExportWorkoutHistory = () => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadJson(
+      {
+        appName: 'FitPlanner AI',
+        exportedAt: new Date().toISOString(),
+        totalWorkouts: completedWorkouts.length,
+        completedWorkouts,
+      },
+      `fitplanner-workout-history-${stamp}.json`
+    );
+    setErrorMessage(null);
+    setStatusMessage('Workout history JSON downloaded.');
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!validateBackupPayload(parsed)) {
+          setErrorMessage('Invalid FitPlanner AI backup file format.');
+          setStatusMessage(null);
+          return;
+        }
+        const res = await restoreFromBackup(parsed, { restoreProfile: restoreProfileFlag });
+        await reloadAllFromDatabase();
+        setErrorMessage(null);
+        setStatusMessage(
+          `Restored ${res.importedCount} records (${res.skippedDuplicates} duplicates skipped). Backup date: ${new Date(
+            parsed.createdAt
+          ).toLocaleDateString()}.`
+        );
+      } catch {
+        setErrorMessage('Could not parse JSON backup file.');
+        setStatusMessage(null);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigateTab('profile')}
+          aria-label="Back to profile"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <p className="text-xs font-semibold text-[#1769FF]">Local IndexedDB Storage</p>
+          <h1 className="font-display text-3xl font-bold">Backup & Restore</h1>
+        </div>
+      </div>
+
+      {/* Local Storage Summary */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <ShieldCheck className="w-5 h-5 text-[#16A34A]" />
+          <span>On-Device Database Summary</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+          <div>
+            <div className="text-xs text-slate-500">Workouts</div>
+            <div className="font-mono-num font-bold text-lg">{completedWorkouts.length}</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-500">Weight Logs</div>
+            <div className="font-mono-num font-bold text-lg">{weightHistory.length}</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-500">Measurements</div>
+            <div className="font-mono-num font-bold text-lg">{bodyMeasurements.length}</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-500">Photos</div>
+            <div className="font-mono-num font-bold text-lg">{progressPhotos.length}</div>
+          </div>
+        </div>
+        <p className="text-xs text-slate-500">
+          Last backup:{' '}
+          {settings.lastBackupAt
+            ? new Date(settings.lastBackupAt).toLocaleString()
+            : 'No backup exported yet'}
+        </p>
+      </div>
+
+      {/* Export Controls */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+        <h2 className="font-semibold text-base">Export Data to Device</h2>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={handleExportFullBackup}
+            className="min-h-[48px] rounded-xl bg-[#1769FF] text-white text-sm font-semibold flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export All Data (JSON)</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportWorkoutHistory}
+            className="min-h-[48px] rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export Workout History</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Import Controls */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+        <h2 className="font-semibold text-base">Restore From JSON Backup</h2>
+        <p className="text-xs text-slate-500">
+          Backups are validated automatically before importing, and duplicate records are skipped.
+        </p>
+
+        <label className="flex items-center gap-2.5 cursor-pointer text-sm">
+          <input
+            type="checkbox"
+            checked={restoreProfileFlag}
+            onChange={(e) => setRestoreProfileFlag(e.target.checked)}
+            className="w-4 h-4 accent-[#1769FF]"
+          />
+          <span>Restore user profile from backup file</span>
+        </label>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleImportFile}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="w-full min-h-[48px] rounded-xl bg-[#101828] dark:bg-white text-white dark:text-[#101828] text-sm font-semibold flex items-center justify-center gap-2"
+        >
+          <Upload className="w-4 h-4" />
+          <span>Import Backup JSON File</span>
+        </button>
+
+        {statusMessage && (
+          <div className="rounded-xl bg-[#16A34A]/10 text-[#16A34A] px-4 py-3 text-xs font-medium">
+            {statusMessage}
+          </div>
+        )}
+        {errorMessage && (
+          <div className="rounded-xl bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 px-4 py-3 text-xs font-medium">
+            {errorMessage}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

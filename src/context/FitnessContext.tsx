@@ -1,0 +1,559 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  cacheStaticAssetsInCacheAPI,
+  getTodayDayOfWeek,
+  initializeAndLoadAllData,
+  putItem,
+  putMany,
+  deleteItem,
+  DEFAULT_SETTINGS,
+} from '../db/database';
+import { buildInitialScheduleFromProgram } from '../data/programs';
+import {
+  AppScreen,
+  AppSettings,
+  BodyMeasurement,
+  CardioSession,
+  ChinUpSession,
+  CompletedWorkout,
+  DayOfWeek,
+  ExerciseRecord,
+  FitnessGoalRecord,
+  MainTab,
+  MilestoneRecord,
+  PlankSession,
+  ProgressPhotoRecord,
+  PushUpSession,
+  UserProfile,
+  WeightEntry,
+  WorkoutDaySchedule,
+  WorkoutProgram,
+} from '../types/fitness';
+import { toLocalDateKey } from '../utils/fitnessMath';
+
+interface InAppReminderToast {
+  id: string;
+  label: string;
+  time: string;
+}
+
+interface FitnessContextValue {
+  ready: boolean;
+  screen: AppScreen;
+  setScreen: (screen: AppScreen) => void;
+  navigateTab: (tab: MainTab) => void;
+  profile: UserProfile | null;
+  settings: AppSettings;
+  schedules: WorkoutDaySchedule[];
+  completedWorkouts: CompletedWorkout[];
+  exerciseRecords: ExerciseRecord[];
+  weightHistory: WeightEntry[];
+  bodyMeasurements: BodyMeasurement[];
+  chinUpProgress: ChinUpSession[];
+  pushUpProgress: PushUpSession[];
+  plankRecords: PlankSession[];
+  cardioRecords: CardioSession[];
+  fitnessGoals: FitnessGoalRecord[];
+  milestones: MilestoneRecord[];
+  progressPhotos: ProgressPhotoRecord[];
+  activeReminderToast: InAppReminderToast | null;
+  dismissReminderToast: () => void;
+  saveProfile: (profile: UserProfile) => Promise<void>;
+  updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  toggleTheme: () => Promise<void>;
+  updateDaySchedule: (schedule: WorkoutDaySchedule) => Promise<void>;
+  applyProgram: (program: WorkoutProgram) => Promise<void>;
+  logCompletedWorkout: (workout: CompletedWorkout) => Promise<void>;
+  addWeightEntry: (weightKg: number, date?: string) => Promise<void>;
+  addBodyMeasurement: (entry: Omit<BodyMeasurement, 'id'>) => Promise<void>;
+  logChinUpSession: (session: Omit<ChinUpSession, 'id'>) => Promise<void>;
+  logPushUpSession: (session: Omit<PushUpSession, 'id'>) => Promise<void>;
+  logPlankSession: (session: Omit<PlankSession, 'id'>) => Promise<void>;
+  logCardioSession: (session: Omit<CardioSession, 'id'>) => Promise<void>;
+  addFitnessGoal: (goal: Omit<FitnessGoalRecord, 'id' | 'createdAt'>) => Promise<void>;
+  toggleFitnessGoal: (id: string) => Promise<void>;
+  deleteFitnessGoal: (id: string) => Promise<void>;
+  addProgressPhoto: (photo: Omit<ProgressPhotoRecord, 'id'>) => Promise<void>;
+  deleteProgressPhoto: (id: string) => Promise<void>;
+  reloadAllFromDatabase: () => Promise<void>;
+}
+
+const FitnessContext = createContext<FitnessContextValue | null>(null);
+
+export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [ready, setReady] = useState(false);
+  const [screen, setScreen] = useState<AppScreen>({ type: 'splash' });
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [schedules, setSchedules] = useState<WorkoutDaySchedule[]>([]);
+  const [completedWorkouts, setCompletedWorkouts] = useState<CompletedWorkout[]>([]);
+  const [exerciseRecords, setExerciseRecords] = useState<ExerciseRecord[]>([]);
+  const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
+  const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>([]);
+  const [chinUpProgress, setChinUpProgress] = useState<ChinUpSession[]>([]);
+  const [pushUpProgress, setPushUpProgress] = useState<PushUpSession[]>([]);
+  const [plankRecords, setPlankRecords] = useState<PlankSession[]>([]);
+  const [cardioRecords, setCardioRecords] = useState<CardioSession[]>([]);
+  const [fitnessGoals, setFitnessGoals] = useState<FitnessGoalRecord[]>([]);
+  const [milestones, setMilestones] = useState<MilestoneRecord[]>([]);
+  const [progressPhotos, setProgressPhotos] = useState<ProgressPhotoRecord[]>([]);
+  const [activeReminderToast, setActiveReminderToast] = useState<InAppReminderToast | null>(null);
+  const [notifiedTodayKeys, setNotifiedTodayKeys] = useState<Set<string>>(() => new Set());
+
+  const applyThemeClass = useCallback((theme: 'light' | 'dark') => {
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('fitplanner_theme', theme);
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, []);
+
+  const hydrate = useCallback(async () => {
+    const data = await initializeAndLoadAllData();
+    setProfile(data.profile);
+    setSettings(data.settings);
+    setSchedules(data.schedules);
+    setCompletedWorkouts(data.completedWorkouts);
+    setExerciseRecords(data.exerciseRecords);
+    setWeightHistory(data.weightHistory);
+    setBodyMeasurements(data.bodyMeasurements);
+    setChinUpProgress(data.chinUpProgress);
+    setPushUpProgress(data.pushUpProgress);
+    setPlankRecords(data.plankRecords);
+    setCardioRecords(data.cardioRecords);
+    setFitnessGoals(data.fitnessGoals);
+    setMilestones(data.milestones);
+    setProgressPhotos(data.progressPhotos);
+    applyThemeClass(data.settings.theme);
+    return data;
+  }, [applyThemeClass]);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const data = await hydrate();
+        cacheStaticAssetsInCacheAPI();
+        if (!mounted) return;
+        setReady(true);
+        setTimeout(() => {
+          if (!mounted) return;
+          if (data.profile && data.profile.onboardingCompleted) {
+            setScreen({ type: 'tab', tab: 'home' });
+          } else {
+            setScreen({ type: 'onboarding' });
+          }
+        }, 700);
+      } catch {
+        if (mounted) {
+          setReady(true);
+          setScreen({ type: 'onboarding' });
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [hydrate]);
+
+  // In-app + Browser Notification reminder ticker (checks every 30s)
+  useEffect(() => {
+    if (!ready) return;
+    const checkReminders = () => {
+      const now = new Date();
+      const today = getTodayDayOfWeek();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const dateStamp = toLocalDateKey(now);
+
+      for (const rem of settings.reminders) {
+        if (!rem.enabled) continue;
+        if (!rem.days.includes(today)) continue;
+        const key = `${dateStamp}-${rem.id}-${rem.time}`;
+        if (rem.time === hhmm && !notifiedTodayKeys.has(key)) {
+          setNotifiedTodayKeys((prev) => new Set(prev).add(key));
+          setActiveReminderToast({ id: rem.id, label: rem.label, time: rem.time });
+
+          if (
+            settings.notificationsEnabled &&
+            typeof Notification !== 'undefined' &&
+            Notification.permission === 'granted'
+          ) {
+            try {
+              new Notification('FitPlanner AI Reminder', {
+                body: rem.label,
+                icon: '/pwa-192x192.png',
+              });
+            } catch {
+              // Fallback handled by activeReminderToast
+            }
+          }
+        }
+      }
+    };
+
+    checkReminders();
+    const timer = window.setInterval(checkReminders, 30000);
+    return () => window.clearInterval(timer);
+  }, [ready, settings.reminders, settings.notificationsEnabled, notifiedTodayKeys]);
+
+  const unlockMilestoneIfNeeded = useCallback(
+    async (milestoneId: string, currentList: MilestoneRecord[]): Promise<MilestoneRecord[]> => {
+      const target = currentList.find((m) => m.id === milestoneId);
+      if (!target || target.unlocked) return currentList;
+      const updatedItem: MilestoneRecord = {
+        ...target,
+        unlocked: true,
+        unlockedAt: new Date().toISOString(),
+      };
+      await putItem('milestones', updatedItem);
+      const next = currentList.map((m) => (m.id === milestoneId ? updatedItem : m));
+      setMilestones(next);
+      return next;
+    },
+    []
+  );
+
+  const navigateTab = useCallback((tab: MainTab) => {
+    setScreen({ type: 'tab', tab });
+  }, []);
+
+  const saveProfile = useCallback(
+    async (nextProfile: UserProfile) => {
+      await putItem('userProfile', nextProfile);
+      setProfile(nextProfile);
+
+      if (weightHistory.length === 0 && nextProfile.weightKg > 0) {
+        const entry: WeightEntry = {
+          id: `wt-${Date.now()}`,
+          date: new Date().toISOString(),
+          weightKg: nextProfile.weightKg,
+        };
+        await putItem('weightHistory', entry);
+        setWeightHistory([entry]);
+      }
+
+      if (bodyMeasurements.length === 0 && nextProfile.weightKg > 0 && nextProfile.heightCm > 0) {
+        const bm: BodyMeasurement = {
+          id: `bm-${Date.now()}`,
+          date: new Date().toISOString(),
+          weightKg: nextProfile.weightKg,
+          heightCm: nextProfile.heightCm,
+        };
+        await putItem('bodyMeasurements', bm);
+        setBodyMeasurements([bm]);
+      }
+    },
+    [weightHistory.length, bodyMeasurements.length]
+  );
+
+  const updateSettings = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      const next: AppSettings = { ...settings, ...patch, id: 'primary' };
+      await putItem('appSettings', next);
+      setSettings(next);
+      if (patch.theme) {
+        applyThemeClass(patch.theme);
+      }
+    },
+    [settings, applyThemeClass]
+  );
+
+  const toggleTheme = useCallback(async () => {
+    const nextTheme = settings.theme === 'light' ? 'dark' : 'light';
+    await updateSettings({ theme: nextTheme });
+  }, [settings.theme, updateSettings]);
+
+  const updateDaySchedule = useCallback(
+    async (updatedDay: WorkoutDaySchedule) => {
+      const stamped = { ...updatedDay, updatedAt: new Date().toISOString() };
+      await putItem('workoutSchedules', stamped);
+      setSchedules((prev) => prev.map((d) => (d.id === stamped.id ? stamped : d)));
+    },
+    []
+  );
+
+  const applyProgram = useCallback(
+    async (program: WorkoutProgram) => {
+      const newSchedules = buildInitialScheduleFromProgram(program);
+      await putMany('workoutSchedules', newSchedules);
+      setSchedules(newSchedules);
+      await updateSettings({ activeProgramId: program.id });
+    },
+    [updateSettings]
+  );
+
+  const logCompletedWorkout = useCallback(
+    async (workout: CompletedWorkout) => {
+      await putItem('completedWorkouts', workout);
+      const nextCompleted = [...completedWorkouts, workout];
+      setCompletedWorkouts(nextCompleted);
+
+      const newRecords: ExerciseRecord[] = workout.exercises
+        .filter((e) => !e.skipped && e.completedSets > 0)
+        .map((e) => ({
+          id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          exerciseId: e.exerciseId,
+          exerciseName: e.exerciseName,
+          date: workout.date,
+          setsCompleted: e.completedSets,
+          repsCompleted: e.reps,
+        }));
+
+      if (newRecords.length > 0) {
+        await putMany('exerciseRecords', newRecords);
+        setExerciseRecords((prev) => [...prev, ...newRecords]);
+      }
+
+      let ms = milestones;
+      if (nextCompleted.length >= 1) {
+        ms = await unlockMilestoneIfNeeded('ms-first-workout', ms);
+      }
+      const uniqueDays = new Set(nextCompleted.map((w) => toLocalDateKey(w.date)));
+      if (uniqueDays.size >= 3) {
+        ms = await unlockMilestoneIfNeeded('ms-streak-3', ms);
+      }
+      if (nextCompleted.length >= 7) {
+        await unlockMilestoneIfNeeded('ms-streak-7', ms);
+      }
+    },
+    [completedWorkouts, milestones, unlockMilestoneIfNeeded]
+  );
+
+  const addWeightEntry = useCallback(
+    async (weightKg: number, date?: string) => {
+      const entry: WeightEntry = {
+        id: `wt-${Date.now()}`,
+        date: date || new Date().toISOString(),
+        weightKg,
+      };
+      await putItem('weightHistory', entry);
+      setWeightHistory((prev) => [...prev, entry]);
+
+      if (profile) {
+        const updatedProfile = { ...profile, weightKg, updatedAt: new Date().toISOString() };
+        await putItem('userProfile', updatedProfile);
+        setProfile(updatedProfile);
+      }
+      await unlockMilestoneIfNeeded('ms-measure-log', milestones);
+    },
+    [profile, milestones, unlockMilestoneIfNeeded]
+  );
+
+  const addBodyMeasurement = useCallback(
+    async (entry: Omit<BodyMeasurement, 'id'>) => {
+      const full: BodyMeasurement = { ...entry, id: `bm-${Date.now()}` };
+      await putItem('bodyMeasurements', full);
+      setBodyMeasurements((prev) => [...prev, full]);
+
+      if (entry.weightKg > 0) {
+        const wt: WeightEntry = {
+          id: `wt-${Date.now()}`,
+          date: entry.date,
+          weightKg: entry.weightKg,
+        };
+        await putItem('weightHistory', wt);
+        setWeightHistory((prev) => [...prev, wt]);
+        if (profile) {
+          const updatedProfile = {
+            ...profile,
+            weightKg: entry.weightKg,
+            heightCm: entry.heightCm || profile.heightCm,
+            updatedAt: new Date().toISOString(),
+          };
+          await putItem('userProfile', updatedProfile);
+          setProfile(updatedProfile);
+        }
+      }
+
+      await unlockMilestoneIfNeeded('ms-measure-log', milestones);
+    },
+    [profile, milestones, unlockMilestoneIfNeeded]
+  );
+
+  const logChinUpSession = useCallback(
+    async (session: Omit<ChinUpSession, 'id'>) => {
+      const full: ChinUpSession = { ...session, id: `cu-${Date.now()}` };
+      await putItem('chinUpProgress', full);
+      setChinUpProgress((prev) => [...prev, full]);
+      if (session.stageIndex >= 4 && session.maxRepsOrSeconds >= 1) {
+        await unlockMilestoneIfNeeded('ms-chinup-full', milestones);
+      }
+    },
+    [milestones, unlockMilestoneIfNeeded]
+  );
+
+  const logPushUpSession = useCallback(
+    async (session: Omit<PushUpSession, 'id'>) => {
+      const full: PushUpSession = { ...session, id: `pu-${Date.now()}` };
+      await putItem('pushUpProgress', full);
+      setPushUpProgress((prev) => [...prev, full]);
+      if (session.stageIndex >= 3 && session.repsPerSet >= 10 && session.goodForm) {
+        await unlockMilestoneIfNeeded('ms-pushup-standard', milestones);
+      }
+    },
+    [milestones, unlockMilestoneIfNeeded]
+  );
+
+  const logPlankSession = useCallback(
+    async (session: Omit<PlankSession, 'id'>) => {
+      const full: PlankSession = { ...session, id: `pl-${Date.now()}` };
+      await putItem('plankRecords', full);
+      setPlankRecords((prev) => [...prev, full]);
+      if (session.heldSeconds >= 60) {
+        await unlockMilestoneIfNeeded('ms-plank-60', milestones);
+      }
+    },
+    [milestones, unlockMilestoneIfNeeded]
+  );
+
+  const logCardioSession = useCallback(
+    async (session: Omit<CardioSession, 'id'>) => {
+      const full: CardioSession = { ...session, id: `car-${Date.now()}` };
+      await putItem('cardioRecords', full);
+      const next = [...cardioRecords, full];
+      setCardioRecords(next);
+      if (next.length >= 5) {
+        await unlockMilestoneIfNeeded('ms-cardio-5', milestones);
+      }
+    },
+    [cardioRecords, milestones, unlockMilestoneIfNeeded]
+  );
+
+  const addFitnessGoal = useCallback(
+    async (goal: Omit<FitnessGoalRecord, 'id' | 'createdAt'>) => {
+      const full: FitnessGoalRecord = {
+        ...goal,
+        id: `goal-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+      };
+      await putItem('fitnessGoals', full);
+      setFitnessGoals((prev) => [...prev, full]);
+    },
+    []
+  );
+
+  const toggleFitnessGoal = useCallback(
+    async (id: string) => {
+      const target = fitnessGoals.find((g) => g.id === id);
+      if (!target) return;
+      const updated = { ...target, completed: !target.completed };
+      await putItem('fitnessGoals', updated);
+      setFitnessGoals((prev) => prev.map((g) => (g.id === id ? updated : g)));
+    },
+    [fitnessGoals]
+  );
+
+  const deleteFitnessGoal = useCallback(async (id: string) => {
+    await deleteItem('fitnessGoals', id);
+    setFitnessGoals((prev) => prev.filter((g) => g.id !== id));
+  }, []);
+
+  const addProgressPhoto = useCallback(async (photo: Omit<ProgressPhotoRecord, 'id'>) => {
+    const full: ProgressPhotoRecord = { ...photo, id: `ph-${Date.now()}` };
+    await putItem('progressPhotos', full);
+    setProgressPhotos((prev) => [...prev, full]);
+  }, []);
+
+  const deleteProgressPhoto = useCallback(async (id: string) => {
+    await deleteItem('progressPhotos', id);
+    setProgressPhotos((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  const reloadAllFromDatabase = useCallback(async () => {
+    await hydrate();
+  }, [hydrate]);
+
+  const value = useMemo<FitnessContextValue>(
+    () => ({
+      ready,
+      screen,
+      setScreen,
+      navigateTab,
+      profile,
+      settings,
+      schedules,
+      completedWorkouts,
+      exerciseRecords,
+      weightHistory,
+      bodyMeasurements,
+      chinUpProgress,
+      pushUpProgress,
+      plankRecords,
+      cardioRecords,
+      fitnessGoals,
+      milestones,
+      progressPhotos,
+      activeReminderToast,
+      dismissReminderToast: () => setActiveReminderToast(null),
+      saveProfile,
+      updateSettings,
+      toggleTheme,
+      updateDaySchedule,
+      applyProgram,
+      logCompletedWorkout,
+      addWeightEntry,
+      addBodyMeasurement,
+      logChinUpSession,
+      logPushUpSession,
+      logPlankSession,
+      logCardioSession,
+      addFitnessGoal,
+      toggleFitnessGoal,
+      deleteFitnessGoal,
+      addProgressPhoto,
+      deleteProgressPhoto,
+      reloadAllFromDatabase,
+    }),
+    [
+      ready,
+      screen,
+      navigateTab,
+      profile,
+      settings,
+      schedules,
+      completedWorkouts,
+      exerciseRecords,
+      weightHistory,
+      bodyMeasurements,
+      chinUpProgress,
+      pushUpProgress,
+      plankRecords,
+      cardioRecords,
+      fitnessGoals,
+      milestones,
+      progressPhotos,
+      activeReminderToast,
+      saveProfile,
+      updateSettings,
+      toggleTheme,
+      updateDaySchedule,
+      applyProgram,
+      logCompletedWorkout,
+      addWeightEntry,
+      addBodyMeasurement,
+      logChinUpSession,
+      logPushUpSession,
+      logPlankSession,
+      logCardioSession,
+      addFitnessGoal,
+      toggleFitnessGoal,
+      deleteFitnessGoal,
+      addProgressPhoto,
+      deleteProgressPhoto,
+      reloadAllFromDatabase,
+    ]
+  );
+
+  return <FitnessContext.Provider value={value}>{children}</FitnessContext.Provider>;
+};
+
+export function useFitness(): FitnessContextValue {
+  const ctx = useContext(FitnessContext);
+  if (!ctx) throw new Error('useFitness must be used within FitnessProvider');
+  return ctx;
+}
