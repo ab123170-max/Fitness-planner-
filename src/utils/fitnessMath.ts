@@ -1,4 +1,13 @@
-import { CompletedWorkout, FitnessGoalType, WeightEntry } from '../types/fitness';
+import {
+  BodyMeasurementUnit,
+  CompletedWorkout,
+  DistanceUnit,
+  EnergyUnit,
+  FitnessGoalType,
+  HeightUnit,
+  WeightEntry,
+  WeightUnit,
+} from '../types/fitness';
 
 export const GOAL_LABELS: Record<FitnessGoalType, string> = {
   lose_fat: 'Lose Body Fat',
@@ -26,12 +35,109 @@ export function calculateBMI(weightKg: number, heightCm: number): {
   return { bmi, category };
 }
 
-export function formatWeight(weightKg: number, unit: 'kg' | 'lbs'): string {
+export function weightFromKg(weightKg: number, unit: WeightUnit): number {
+  if (unit === 'lbs') return Number((weightKg * 2.20462262).toFixed(1));
+  if (unit === 'st') return Number((weightKg * 0.15747304).toFixed(2));
+  return Number(weightKg.toFixed(1));
+}
+
+export function weightToKg(value: number, unit: WeightUnit): number {
+  if (unit === 'lbs') return value / 2.20462262;
+  if (unit === 'st') return value / 0.15747304;
+  return value;
+}
+
+export function formatWeight(weightKg: number, unit: WeightUnit): string {
   if (!weightKg) return '—';
   if (unit === 'lbs') {
-    return `${(weightKg * 2.20462).toFixed(1)} lbs`;
+    return `${(weightKg * 2.20462262).toFixed(1)} lbs`;
+  }
+  if (unit === 'st') {
+    const totalLbs = weightKg * 2.20462262;
+    const stones = Math.floor(totalLbs / 14);
+    const lbs = Math.round(totalLbs % 14);
+    return `${stones} st ${lbs} lb`;
   }
   return `${weightKg.toFixed(1)} kg`;
+}
+
+export function heightFromCm(heightCm: number, unit: HeightUnit): number {
+  if (unit === 'm') return Number((heightCm / 100).toFixed(2));
+  if (unit === 'in') return Number((heightCm / 2.54).toFixed(1));
+  if (unit === 'ft_in') return Number((heightCm / 30.48).toFixed(2));
+  return Number(heightCm.toFixed(1));
+}
+
+export function cmToFeetInches(heightCm: number): { feet: number; inches: number } {
+  const totalInches = Math.round(heightCm / 2.54);
+  return {
+    feet: Math.floor(totalInches / 12),
+    inches: totalInches % 12,
+  };
+}
+
+export function feetInchesToCm(feet: number, inches: number): number {
+  return (feet * 12 + inches) * 2.54;
+}
+
+export function formatHeight(heightCm: number, unit: HeightUnit): string {
+  if (!heightCm) return '—';
+  if (unit === 'ft_in') {
+    const { feet, inches } = cmToFeetInches(heightCm);
+    return `${feet}' ${inches}"`;
+  }
+  if (unit === 'in') {
+    return `${(heightCm / 2.54).toFixed(1)} in`;
+  }
+  if (unit === 'm') {
+    return `${(heightCm / 100).toFixed(2)} m`;
+  }
+  return `${heightCm.toFixed(0)} cm`;
+}
+
+export function lengthFromCm(cm: number, unit: BodyMeasurementUnit): number {
+  if (unit === 'in') return Number((cm / 2.54).toFixed(1));
+  return Number(cm.toFixed(1));
+}
+
+export function lengthToCm(value: number, unit: BodyMeasurementUnit): number {
+  if (unit === 'in') return value * 2.54;
+  return value;
+}
+
+export function formatLength(cm: number | undefined, unit: BodyMeasurementUnit): string {
+  if (cm === undefined || Number.isNaN(cm)) return '—';
+  if (unit === 'in') return `${(cm / 2.54).toFixed(1)} in`;
+  return `${cm.toFixed(1)} cm`;
+}
+
+export function distanceFromKm(km: number, unit: DistanceUnit): number {
+  if (unit === 'mi') return Number((km * 0.621371).toFixed(2));
+  if (unit === 'm') return Math.round(km * 1000);
+  return Number(km.toFixed(2));
+}
+
+export function distanceToKm(value: number, unit: DistanceUnit): number {
+  if (unit === 'mi') return value / 0.621371;
+  if (unit === 'm') return value / 1000;
+  return value;
+}
+
+export function formatDistance(km: number | undefined, unit: DistanceUnit): string {
+  if (!km) return '';
+  if (unit === 'mi') return `${(km * 0.621371).toFixed(2)} mi`;
+  if (unit === 'm') return `${Math.round(km * 1000)} m`;
+  return `${km.toFixed(2)} km`;
+}
+
+export function energyFromKcal(kcal: number, unit: EnergyUnit): number {
+  if (unit === 'kJ') return Math.round(kcal * 4.184);
+  return Math.round(kcal);
+}
+
+export function formatEnergy(kcal: number, unit: EnergyUnit): string {
+  if (unit === 'kJ') return `${Math.round(kcal * 4.184).toLocaleString()} kJ`;
+  return `${Math.round(kcal).toLocaleString()} kcal`;
 }
 
 export function formatDuration(seconds: number): string {

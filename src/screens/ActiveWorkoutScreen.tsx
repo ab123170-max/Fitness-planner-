@@ -12,10 +12,10 @@ import { ExerciseDiagram } from '../components/ExerciseDiagram';
 import { useFitness } from '../context/FitnessContext';
 import { getExerciseById } from '../data/exercises';
 import { CompletedExerciseLog, DayOfWeek } from '../types/fitness';
-import { formatDuration } from '../utils/fitnessMath';
+import { energyFromKcal, formatDuration } from '../utils/fitnessMath';
 
 export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfWeek }) => {
-  const { schedules, profile, logCompletedWorkout, navigateTab, setScreen } = useFitness();
+  const { schedules, profile, settings, logCompletedWorkout, navigateTab, setScreen } = useFitness();
   const workoutDay = schedules.find((s) => s.dayOfWeek === dayOfWeek);
 
   const items = useMemo(() => {
@@ -188,9 +188,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           </div>
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3">
             <div className="font-mono-num text-xl font-bold">
-              {finishedSummary.caloriesBurned}
+              {energyFromKcal(finishedSummary.caloriesBurned, settings.energyUnit)}
             </div>
-            <div className="text-[11px] text-slate-500">kcal burned</div>
+            <div className="text-[11px] text-slate-500">{settings.energyUnit} burned</div>
           </div>
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3">
             <div className="font-mono-num text-xl font-bold">

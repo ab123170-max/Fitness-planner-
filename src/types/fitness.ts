@@ -238,10 +238,20 @@ export interface ReminderItem {
   days: DayOfWeek[];
 }
 
+export type WeightUnit = 'kg' | 'lbs' | 'st';
+export type HeightUnit = 'cm' | 'ft_in' | 'in' | 'm';
+export type BodyMeasurementUnit = 'cm' | 'in';
+export type DistanceUnit = 'km' | 'mi' | 'm';
+export type EnergyUnit = 'kcal' | 'kJ';
+
 export interface AppSettings {
   id: 'primary';
   theme: ThemeMode;
-  weightUnit: 'kg' | 'lbs';
+  weightUnit: WeightUnit;
+  heightUnit: HeightUnit;
+  bodyMeasurementUnit: BodyMeasurementUnit;
+  distanceUnit: DistanceUnit;
+  energyUnit: EnergyUnit;
   activeProgramId: string | null;
   notificationsEnabled: boolean;
   reminders: ReminderItem[];
@@ -293,4 +303,5 @@ export type AppScreen =
   | { type: 'milestones' }
   | { type: 'ai_generator' }
   | { type: 'reminders' }
-  | { type: 'settings_backup' };
+  | { type: 'settings_backup' }
+  | { type: 'unit_converter' };

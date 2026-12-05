@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Check,
   CheckCircle2,
   Pause,
@@ -11,7 +12,14 @@ import {
 } from 'lucide-react';
 import { ExerciseDiagram } from '../components/ExerciseDiagram';
 import { useFitness } from '../context/FitnessContext';
-import { formatDuration, toLocalDateKey } from '../utils/fitnessMath';
+import {
+  distanceFromKm,
+  distanceToKm,
+  formatDistance,
+  formatDuration,
+  formatEnergy,
+  toLocalDateKey,
+} from '../utils/fitnessMath';
 
 const CHINUP_STAGES = [
   {
@@ -693,12 +701,22 @@ const CARDIO_CAL_PER_MIN = {
 } as const;
 
 export const CardioTrackerScreen: React.FC = () => {
-  const { cardioRecords, logCardioSession, profile, navigateTab } = useFitness();
+  const {
+    cardioRecords,
+    logCardioSession,
+    profile,
+    settings,
+    updateSettings,
+    setScreen,
+    navigateTab,
+  } = useFitness();
   const [activity, setActivity] = useState<
     'Walking' | 'Running' | 'Cycling' | 'Jump Rope' | 'Mountain Climbers'
   >('Running');
   const [durationMinutes, setDurationMinutes] = useState('25');
-  const [distanceKm, setDistanceKm] = useState('4.0');
+  const [distanceInput, setDistanceInput] = useState(() =>
+    String(distanceFromKm(4.0, settings.distanceUnit))
+  );
   const [effort, setEffort] = useState('Moderate Tempo');
   const [timerRunning, setTimerRunning] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState(0);
@@ -717,12 +735,15 @@ export const CardioTrackerScreen: React.FC = () => {
         : Math.max(1, Number(durationMinutes) || 20);
     const weightScale = profile?.weightKg ? profile.weightKg / 70 : 1;
     const caloriesBurned = Math.round(CARDIO_CAL_PER_MIN[activity] * mins * weightScale);
+    const rawDist = Number(distanceInput);
+    const kmValue =
+      rawDist > 0 ? Number(distanceToKm(rawDist, settings.distanceUnit).toFixed(3)) : undefined;
 
     await logCardioSession({
       date: new Date().toISOString(),
       activity,
       durationMinutes: mins,
-      distanceKm: Number(distanceKm) > 0 ? Number(distanceKm) : undefined,
+      distanceKm: kmValue,
       caloriesBurned,
       avgPaceOrEffort: effort,
     });
@@ -732,20 +753,53 @@ export const CardioTrackerScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigateTab('home')}
-          aria-label="Back to home"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div>
-          <p className="text-xs font-semibold text-[#1769FF]">Endurance & Conditioning</p>
-          <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
-            Cardio Tracker
-          </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab('home')}
+            aria-label="Back to home"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs font-semibold text-[#1769FF]">Endurance & Conditioning</p>
+            <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
+              Cardio Tracker
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            {(['km', 'mi', 'm'] as const).map((unit) => (
+              <button
+                key={unit}
+                type="button"
+                onClick={() => {
+                  const currentKm = Number(distanceInput) > 0 ? distanceToKm(Number(distanceInput), settings.distanceUnit) : 0;
+                  updateSettings({ distanceUnit: unit });
+                  if (currentKm > 0) setDistanceInput(String(distanceFromKm(currentKm, unit)));
+                }}
+                className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold ${
+                  settings.distanceUnit === unit
+                    ? 'bg-[#1769FF] text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'unit_converter' })}
+            className="min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[#1769FF]" />
+            <span>Converter</span>
+          </button>
         </div>
       </div>
 
@@ -813,13 +867,13 @@ export const CardioTrackerScreen: React.FC = () => {
               </label>
               <label className="block">
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Distance (km, opt.)
+                  Distance ({settings.distanceUnit}, opt.)
                 </span>
                 <input
                   type="number"
-                  step="0.1"
-                  value={distanceKm}
-                  onChange={(e) => setDistanceKm(e.target.value)}
+                  step="any"
+                  value={distanceInput}
+                  onChange={(e) => setDistanceInput(e.target.value)}
                   className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums"
                 />
               </label>
@@ -867,9 +921,12 @@ export const CardioTrackerScreen: React.FC = () => {
                     </div>
                     <div className="text-right font-mono-num">
                       <div className="font-semibold">
-                        {c.durationMinutes} min{c.distanceKm ? ` · ${c.distanceKm} km` : ''}
+                        {c.durationMinutes} min
+                        {c.distanceKm ? ` · ${formatDistance(c.distanceKm, settings.distanceUnit)}` : ''}
                       </div>
-                      <div className="text-xs text-[#16A34A]">{c.caloriesBurned} kcal</div>
+                      <div className="text-xs text-[#16A34A]">
+                        {formatEnergy(c.caloriesBurned, settings.energyUnit)}
+                      </div>
                     </div>
                   </div>
                 ))}

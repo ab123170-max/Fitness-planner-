@@ -49,7 +49,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       ? 'progress'
       : screen.type === 'ai_generator'
       ? 'coach'
-      : screen.type === 'reminders' || screen.type === 'settings_backup'
+      : screen.type === 'reminders' ||
+        screen.type === 'settings_backup' ||
+        screen.type === 'unit_converter'
       ? 'profile'
       : 'home';
 

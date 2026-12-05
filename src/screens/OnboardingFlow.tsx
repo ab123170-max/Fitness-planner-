@@ -2,8 +2,29 @@ import React, { useState } from 'react';
 import { ArrowRight, Check, Dumbbell, ShieldCheck, TrendingUp } from 'lucide-react';
 import { useFitness } from '../context/FitnessContext';
 import { DAYS_OF_WEEK } from '../data/programs';
-import { DayOfWeek, ExperienceLevel, FitnessGoalType, UserProfile } from '../types/fitness';
-import { GOAL_LABELS } from '../utils/fitnessMath';
+import {
+  DayOfWeek,
+  ExperienceLevel,
+  FitnessGoalType,
+  HeightUnit,
+  UserProfile,
+  WeightUnit,
+} from '../types/fitness';
+import {
+  cmToFeetInches,
+  feetInchesToCm,
+  GOAL_LABELS,
+  heightFromCm,
+  weightFromKg,
+  weightToKg,
+} from '../utils/fitnessMath';
+
+function setupHeightToCm(val: number, unit: HeightUnit): number {
+  if (unit === 'm') return val * 100;
+  if (unit === 'in') return val * 2.54;
+  if (unit === 'ft_in') return val * 30.48;
+  return val;
+}
 
 export const SplashScreen: React.FC = () => {
   return (
@@ -153,13 +174,28 @@ const EQUIPMENT_OPTIONS = [
 ];
 
 export const ProfileSetupScreen: React.FC<{ isEditing?: boolean }> = ({ isEditing = false }) => {
-  const { profile, saveProfile, setScreen, navigateTab } = useFitness();
+  const { profile, settings, saveProfile, updateSettings, setScreen, navigateTab } = useFitness();
+
+  const initialHeightCm = profile?.heightCm ?? 175;
+  const initialWeightKg = profile?.weightKg ?? 74;
 
   const [name, setName] = useState(profile?.name ?? '');
   const [age, setAge] = useState(profile?.age ? String(profile.age) : '28');
   const [gender, setGender] = useState(profile?.gender ?? '');
-  const [heightCm, setHeightCm] = useState(profile?.heightCm ? String(profile.heightCm) : '175');
-  const [weightKg, setWeightKg] = useState(profile?.weightKg ? String(profile.weightKg) : '74');
+  const [selectedWeightUnit, setSelectedWeightUnit] = useState<WeightUnit>(settings.weightUnit);
+  const [selectedHeightUnit, setSelectedHeightUnit] = useState<HeightUnit>(settings.heightUnit);
+  const [heightInput, setHeightInput] = useState(() =>
+    String(heightFromCm(initialHeightCm, settings.heightUnit))
+  );
+  const [heightFeet, setHeightFeet] = useState(() =>
+    String(cmToFeetInches(initialHeightCm).feet)
+  );
+  const [heightInches, setHeightInches] = useState(() =>
+    String(cmToFeetInches(initialHeightCm).inches)
+  );
+  const [weightInput, setWeightInput] = useState(() =>
+    String(weightFromKg(initialWeightKg, settings.weightUnit))
+  );
   const [experience, setExperience] = useState<ExperienceLevel>(profile?.experience ?? 'beginner');
   const [primaryGoal, setPrimaryGoal] = useState<FitnessGoalType>(
     profile?.primaryGoal ?? 'master_calisthenics'
@@ -187,6 +223,35 @@ export const ProfileSetupScreen: React.FC<{ isEditing?: boolean }> = ({ isEditin
     );
   };
 
+  const handleWeightUnitSwitch = (nextUnit: WeightUnit) => {
+    if (nextUnit === selectedWeightUnit) return;
+    const currentNum = Number(weightInput);
+    if (currentNum > 0) {
+      const kg = weightToKg(currentNum, selectedWeightUnit);
+      setWeightInput(String(weightFromKg(kg, nextUnit)));
+    }
+    setSelectedWeightUnit(nextUnit);
+  };
+
+  const handleHeightUnitSwitch = (nextUnit: HeightUnit) => {
+    if (nextUnit === selectedHeightUnit) return;
+    const currentCm =
+      selectedHeightUnit === 'ft_in'
+        ? feetInchesToCm(Number(heightFeet) || 0, Number(heightInches) || 0)
+        : setupHeightToCm(Number(heightInput) || 0, selectedHeightUnit);
+
+    if (currentCm > 0) {
+      if (nextUnit === 'ft_in') {
+        const { feet, inches } = cmToFeetInches(currentCm);
+        setHeightFeet(String(feet));
+        setHeightInches(String(inches));
+      } else {
+        setHeightInput(String(heightFromCm(currentCm, nextUnit)));
+      }
+    }
+    setSelectedHeightUnit(nextUnit);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -194,20 +259,23 @@ export const ProfileSetupScreen: React.FC<{ isEditing?: boolean }> = ({ isEditin
       return;
     }
     const parsedAge = Number(age);
-    const parsedHeight = Number(heightCm);
-    const parsedWeight = Number(weightKg);
+    const parsedHeightCm =
+      selectedHeightUnit === 'ft_in'
+        ? feetInchesToCm(Number(heightFeet) || 0, Number(heightInches) || 0)
+        : setupHeightToCm(Number(heightInput), selectedHeightUnit);
+    const parsedWeightKg = weightToKg(Number(weightInput), selectedWeightUnit);
     const parsedMins = Number(dailyMinutes);
 
     if (!parsedAge || parsedAge < 12 || parsedAge > 100) {
       setError('Please enter a valid age between 12 and 100.');
       return;
     }
-    if (!parsedHeight || parsedHeight < 100 || parsedHeight > 250) {
-      setError('Please enter height in cm between 100 and 250.');
+    if (!parsedHeightCm || parsedHeightCm < 100 || parsedHeightCm > 250) {
+      setError('Please enter a valid height (equivalent to 100–250 cm).');
       return;
     }
-    if (!parsedWeight || parsedWeight < 30 || parsedWeight > 300) {
-      setError('Please enter weight in kg between 30 and 300.');
+    if (!parsedWeightKg || parsedWeightKg < 30 || parsedWeightKg > 300) {
+      setError('Please enter a valid weight (equivalent to 30–300 kg).');
       return;
     }
 
@@ -217,8 +285,8 @@ export const ProfileSetupScreen: React.FC<{ isEditing?: boolean }> = ({ isEditin
       name: name.trim(),
       age: parsedAge,
       gender: gender.trim() || undefined,
-      heightCm: parsedHeight,
-      weightKg: parsedWeight,
+      heightCm: Number(parsedHeightCm.toFixed(1)),
+      weightKg: Number(parsedWeightKg.toFixed(2)),
       experience,
       primaryGoal,
       equipment: equipment.length > 0 ? equipment : ['Bodyweight Only'],
@@ -229,6 +297,10 @@ export const ProfileSetupScreen: React.FC<{ isEditing?: boolean }> = ({ isEditin
       updatedAt: now,
     };
 
+    await updateSettings({
+      weightUnit: selectedWeightUnit,
+      heightUnit: selectedHeightUnit,
+    });
     await saveProfile(nextProfile);
     if (isEditing) {
       navigateTab('profile');
@@ -313,31 +385,97 @@ export const ProfileSetupScreen: React.FC<{ isEditing?: boolean }> = ({ isEditin
               />
             </label>
 
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Height (cm) *
-              </span>
-              <input
-                type="number"
-                step="0.5"
-                value={heightCm}
-                onChange={(e) => setHeightCm(e.target.value)}
-                className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1769FF]"
-              />
-            </label>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Height *
+                </span>
+                <div className="flex gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+                  {(
+                    [
+                      { id: 'cm', label: 'cm' },
+                      { id: 'ft_in', label: 'ft/in' },
+                      { id: 'in', label: 'in' },
+                      { id: 'm', label: 'm' },
+                    ] as const
+                  ).map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => handleHeightUnitSwitch(u.id)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                        selectedHeightUnit === u.id
+                          ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {u.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {selectedHeightUnit === 'ft_in' ? (
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    aria-label="Height feet"
+                    value={heightFeet}
+                    onChange={(e) => setHeightFeet(e.target.value)}
+                    placeholder="ft"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1769FF]"
+                  />
+                  <input
+                    type="number"
+                    aria-label="Height inches"
+                    min={0}
+                    max={11}
+                    value={heightInches}
+                    onChange={(e) => setHeightInches(e.target.value)}
+                    placeholder="in"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1769FF]"
+                  />
+                </div>
+              ) : (
+                <input
+                  type="number"
+                  step={selectedHeightUnit === 'm' ? '0.01' : '0.5'}
+                  value={heightInput}
+                  onChange={(e) => setHeightInput(e.target.value)}
+                  className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1769FF]"
+                />
+              )}
+            </div>
 
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Weight (kg) *
-              </span>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Weight ({selectedWeightUnit}) *
+                </span>
+                <div className="flex gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+                  {(['kg', 'lbs', 'st'] as const).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => handleWeightUnitSwitch(u)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                        selectedWeightUnit === u
+                          ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <input
                 type="number"
                 step="0.1"
-                value={weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
+                value={weightInput}
+                onChange={(e) => setWeightInput(e.target.value)}
                 className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1769FF]"
               />
-            </label>
+            </div>
           </div>
 
           <div>

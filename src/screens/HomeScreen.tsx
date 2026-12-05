@@ -14,6 +14,8 @@ import { getTodayDayOfWeek } from '../db/database';
 import { DAYS_OF_WEEK } from '../data/programs';
 import {
   calculateWorkoutStreak,
+  energyFromKcal,
+  formatEnergy,
   formatWeight,
   getWeeklySummary,
   GOAL_LABELS,
@@ -175,9 +177,11 @@ export const HomeScreen: React.FC = () => {
             <div className="mt-4 grid grid-cols-2 gap-4">
               <div>
                 <div className="font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
-                  {totalTodayCalories}
+                  {energyFromKcal(totalTodayCalories, settings.energyUnit).toLocaleString()}
                 </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">kcal burned today</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {settings.energyUnit} burned today
+                </div>
               </div>
               <div>
                 <div className="font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
@@ -264,7 +268,7 @@ export const HomeScreen: React.FC = () => {
             {weekly.sessionsCount}
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {weekly.totalMinutes} min · {weekly.totalCalories} kcal
+            {weekly.totalMinutes} min · {formatEnergy(weekly.totalCalories, settings.energyUnit)}
           </p>
         </div>
 

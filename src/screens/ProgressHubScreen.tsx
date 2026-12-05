@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Award,
   Camera,
   Check,
@@ -24,11 +25,28 @@ import {
 } from 'recharts';
 import { useFitness } from '../context/FitnessContext';
 import { DAYS_OF_WEEK } from '../data/programs';
+import { BodyMeasurementUnit, HeightUnit, WeightUnit } from '../types/fitness';
 import {
   calculateBMI,
+  cmToFeetInches,
+  feetInchesToCm,
+  formatHeight,
+  formatLength,
   formatWeight,
   getSortedWeightHistory,
+  heightFromCm,
+  lengthFromCm,
+  lengthToCm,
+  weightFromKg,
+  weightToKg,
 } from '../utils/fitnessMath';
+
+function heightToCm(value: number, unit: HeightUnit): number {
+  if (unit === 'm') return value * 100;
+  if (unit === 'in') return value * 2.54;
+  if (unit === 'ft_in') return value * 30.48;
+  return value;
+}
 
 export const ProgressDashboardScreen: React.FC = () => {
   const {
@@ -75,13 +93,23 @@ export const ProgressDashboardScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-          Analytics & Body Metrics
-        </p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-[#101828] dark:text-white">
-          Progress Tracker
-        </h1>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Analytics & Body Metrics
+          </p>
+          <h1 className="mt-1 font-display text-3xl font-bold text-[#101828] dark:text-white">
+            Progress Tracker
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'unit_converter' })}
+          className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5 text-[#101828] dark:text-white hover:border-[#1769FF] transition shrink-0"
+        >
+          <ArrowLeftRight className="w-4 h-4 text-[#1769FF]" />
+          <span>Unit Converter</span>
+        </button>
       </div>
 
       {/* Top Quick Cards */}
@@ -277,13 +305,16 @@ export const ProgressDashboardScreen: React.FC = () => {
 };
 
 export const WeightTrackerScreen: React.FC = () => {
-  const { weightHistory, profile, settings, addWeightEntry, navigateTab } = useFitness();
+  const { weightHistory, profile, settings, addWeightEntry, updateSettings, setScreen, navigateTab } =
+    useFitness();
   const [range, setRange] = useState<'weekly' | 'monthly'>('weekly');
-  const [weightInput, setWeightInput] = useState(
-    profile?.weightKg ? String(profile.weightKg) : ''
+  const [weightInput, setWeightInput] = useState(() =>
+    profile?.weightKg ? String(weightFromKg(profile.weightKg, settings.weightUnit)) : ''
   );
+  const [error, setError] = useState('');
 
   const sorted = useMemo(() => getSortedWeightHistory(weightHistory), [weightHistory]);
+  const latestEntry = sorted[sorted.length - 1];
 
   const chartData = useMemo(() => {
     const daysBack = range === 'weekly' ? 7 : 30;
@@ -296,66 +327,119 @@ export const WeightTrackerScreen: React.FC = () => {
         month: 'short',
         day: 'numeric',
       }),
-      weight:
-        settings.weightUnit === 'lbs'
-          ? Number((w.weightKg * 2.20462).toFixed(1))
-          : Number(w.weightKg.toFixed(1)),
+      weight: weightFromKg(w.weightKg, settings.weightUnit),
     }));
   }, [sorted, range, settings.weightUnit]);
+
+  const handleUnitSwitch = async (nextUnit: WeightUnit) => {
+    if (nextUnit === settings.weightUnit) return;
+    const numeric = Number(weightInput);
+    if (numeric > 0) {
+      const canonicalKg = weightToKg(numeric, settings.weightUnit);
+      setWeightInput(String(weightFromKg(canonicalKg, nextUnit)));
+    } else if (profile?.weightKg) {
+      setWeightInput(String(weightFromKg(profile.weightKg, nextUnit)));
+    }
+    setError('');
+    await updateSettings({ weightUnit: nextUnit });
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = Number(weightInput);
-    if (!val || val < 25 || val > 350) return;
-    const kg = settings.weightUnit === 'lbs' ? val / 2.20462 : val;
+    if (!val || !Number.isFinite(val)) {
+      setError(`Enter a valid weight in ${settings.weightUnit}.`);
+      return;
+    }
+    const kg = weightToKg(val, settings.weightUnit);
+    if (kg < 25 || kg > 350) {
+      setError('Weight must be equivalent to 25–350 kg.');
+      return;
+    }
+    setError('');
     await addWeightEntry(Number(kg.toFixed(2)));
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab('progress')}
+            aria-label="Back to progress"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs font-semibold text-[#1769FF]">Weight History</p>
+            <h1 className="font-display text-3xl font-bold">Weight Tracker</h1>
+          </div>
+        </div>
         <button
           type="button"
-          onClick={() => navigateTab('progress')}
-          aria-label="Back to progress"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          onClick={() => setScreen({ type: 'unit_converter' })}
+          className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeftRight className="w-4 h-4 text-[#1769FF]" />
+          <span className="hidden sm:inline">Converter</span>
         </button>
-        <div>
-          <p className="text-xs font-semibold text-[#1769FF]">Weight History</p>
-          <h1 className="font-display text-3xl font-bold">Weight Tracker</h1>
-        </div>
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-base">
-            {range === 'weekly' ? 'Weekly Weight Chart' : 'Monthly Weight Chart'}
-          </h2>
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => setRange('weekly')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                range === 'weekly'
-                  ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Weekly
-            </button>
-            <button
-              type="button"
-              onClick={() => setRange('monthly')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                range === 'monthly'
-                  ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Monthly
-            </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-base">
+              {range === 'weekly' ? 'Weekly Weight Chart' : 'Monthly Weight Chart'} ({settings.weightUnit})
+            </h2>
+            {latestEntry && (
+              <p className="text-xs text-slate-500 mt-0.5">
+                Latest: <span className="font-mono-num font-semibold text-[#101828] dark:text-white">{formatWeight(latestEntry.weightKg, settings.weightUnit)}</span>
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              {(['kg', 'lbs', 'st'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => handleUnitSwitch(u)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+                    settings.weightUnit === u
+                      ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setRange('weekly')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  range === 'weekly'
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Weekly
+              </button>
+              <button
+                type="button"
+                onClick={() => setRange('monthly')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  range === 'monthly'
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Monthly
+              </button>
+            </div>
           </div>
         </div>
 
@@ -383,6 +467,12 @@ export const WeightTrackerScreen: React.FC = () => {
           )}
         </div>
 
+        {error && (
+          <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 px-3.5 py-2 text-xs text-red-700 dark:text-red-300">
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleAdd} className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <input
             type="number"
@@ -405,46 +495,151 @@ export const WeightTrackerScreen: React.FC = () => {
 };
 
 export const MeasurementsTrackerScreen: React.FC = () => {
-  const { bodyMeasurements, profile, addBodyMeasurement, navigateTab } = useFitness();
+  const {
+    bodyMeasurements,
+    profile,
+    settings,
+    addBodyMeasurement,
+    updateSettings,
+    setScreen,
+    navigateTab,
+  } = useFitness();
   const latest = bodyMeasurements[bodyMeasurements.length - 1];
 
-  const [weightKg, setWeightKg] = useState(String(latest?.weightKg ?? profile?.weightKg ?? 74));
-  const [heightCm, setHeightCm] = useState(String(latest?.heightCm ?? profile?.heightCm ?? 175));
-  const [waistCm, setWaistCm] = useState(latest?.waistCm ? String(latest.waistCm) : '');
-  const [chestCm, setChestCm] = useState(latest?.chestCm ? String(latest.chestCm) : '');
-  const [armsCm, setArmsCm] = useState(latest?.armsCm ? String(latest.armsCm) : '');
-  const [thighsCm, setThighsCm] = useState(latest?.thighsCm ? String(latest.thighsCm) : '');
+  const baseWeightKg = latest?.weightKg ?? profile?.weightKg ?? 74;
+  const baseHeightCm = latest?.heightCm ?? profile?.heightCm ?? 175;
 
-  const { bmi, category } = calculateBMI(Number(weightKg), Number(heightCm));
+  const [weightVal, setWeightVal] = useState(() =>
+    String(weightFromKg(baseWeightKg, settings.weightUnit))
+  );
+  const [heightVal, setHeightVal] = useState(() =>
+    String(heightFromCm(baseHeightCm, settings.heightUnit))
+  );
+  const [heightFeet, setHeightFeet] = useState(() =>
+    String(cmToFeetInches(baseHeightCm).feet)
+  );
+  const [heightInches, setHeightInches] = useState(() =>
+    String(cmToFeetInches(baseHeightCm).inches)
+  );
+  const [waistVal, setWaistVal] = useState(() =>
+    latest?.waistCm ? String(lengthFromCm(latest.waistCm, settings.bodyMeasurementUnit)) : ''
+  );
+  const [chestVal, setChestVal] = useState(() =>
+    latest?.chestCm ? String(lengthFromCm(latest.chestCm, settings.bodyMeasurementUnit)) : ''
+  );
+  const [armsVal, setArmsVal] = useState(() =>
+    latest?.armsCm ? String(lengthFromCm(latest.armsCm, settings.bodyMeasurementUnit)) : ''
+  );
+  const [thighsVal, setThighsVal] = useState(() =>
+    latest?.thighsCm ? String(lengthFromCm(latest.thighsCm, settings.bodyMeasurementUnit)) : ''
+  );
+
+  const canonicalWeightKg = useMemo(() => {
+    const num = Number(weightVal);
+    return num > 0 ? weightToKg(num, settings.weightUnit) : 0;
+  }, [weightVal, settings.weightUnit]);
+
+  const canonicalHeightCm = useMemo(() => {
+    if (settings.heightUnit === 'ft_in') {
+      const f = Number(heightFeet) || 0;
+      const inc = Number(heightInches) || 0;
+      return f > 0 || inc > 0 ? feetInchesToCm(f, inc) : 0;
+    }
+    const num = Number(heightVal);
+    return num > 0 ? heightToCm(num, settings.heightUnit) : 0;
+  }, [heightVal, heightFeet, heightInches, settings.heightUnit]);
+
+  const { bmi, category } = calculateBMI(canonicalWeightKg, canonicalHeightCm);
+
+  const handleWeightUnitSwitch = async (nextUnit: WeightUnit) => {
+    if (nextUnit === settings.weightUnit) return;
+    const num = Number(weightVal);
+    if (num > 0) {
+      const kg = weightToKg(num, settings.weightUnit);
+      setWeightVal(String(weightFromKg(kg, nextUnit)));
+    }
+    await updateSettings({ weightUnit: nextUnit });
+  };
+
+  const handleHeightUnitSwitch = async (nextUnit: HeightUnit) => {
+    if (nextUnit === settings.heightUnit) return;
+    const currentCm = canonicalHeightCm || baseHeightCm;
+    if (nextUnit === 'ft_in') {
+      const { feet, inches } = cmToFeetInches(currentCm);
+      setHeightFeet(String(feet));
+      setHeightInches(String(inches));
+    } else {
+      setHeightVal(String(heightFromCm(currentCm, nextUnit)));
+    }
+    await updateSettings({ heightUnit: nextUnit });
+  };
+
+  const handleBodyUnitSwitch = async (nextUnit: BodyMeasurementUnit) => {
+    if (nextUnit === settings.bodyMeasurementUnit) return;
+    const convertField = (raw: string) => {
+      const num = Number(raw);
+      if (!raw || !num) return raw;
+      const cm = lengthToCm(num, settings.bodyMeasurementUnit);
+      return String(lengthFromCm(cm, nextUnit));
+    };
+    setWaistVal((v) => convertField(v));
+    setChestVal((v) => convertField(v));
+    setArmsVal((v) => convertField(v));
+    setThighsVal((v) => convertField(v));
+    await updateSettings({ bodyMeasurementUnit: nextUnit });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const finalWeightKg =
+      canonicalWeightKg > 0 ? Number(canonicalWeightKg.toFixed(2)) : profile?.weightKg || 70;
+    const finalHeightCm =
+      canonicalHeightCm > 0 ? Number(canonicalHeightCm.toFixed(1)) : profile?.heightCm || 175;
+
+    const toCmOpt = (raw: string) => {
+      const n = Number(raw);
+      if (!raw || !n) return undefined;
+      return Number(lengthToCm(n, settings.bodyMeasurementUnit).toFixed(1));
+    };
+
     await addBodyMeasurement({
       date: new Date().toISOString(),
-      weightKg: Number(weightKg) || profile?.weightKg || 70,
-      heightCm: Number(heightCm) || profile?.heightCm || 175,
-      waistCm: waistCm ? Number(waistCm) : undefined,
-      chestCm: chestCm ? Number(chestCm) : undefined,
-      armsCm: armsCm ? Number(armsCm) : undefined,
-      thighsCm: thighsCm ? Number(thighsCm) : undefined,
+      weightKg: finalWeightKg,
+      heightCm: finalHeightCm,
+      waistCm: toCmOpt(waistVal),
+      chestCm: toCmOpt(chestVal),
+      armsCm: toCmOpt(armsVal),
+      thighsCm: toCmOpt(thighsVal),
     });
   };
 
+  const bodyUnit = settings.bodyMeasurementUnit;
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab('progress')}
+            aria-label="Back to progress"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs font-semibold text-[#1769FF]">Anthropometrics</p>
+            <h1 className="font-display text-3xl font-bold">Body Measurements</h1>
+          </div>
+        </div>
         <button
           type="button"
-          onClick={() => navigateTab('progress')}
-          aria-label="Back to progress"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          onClick={() => setScreen({ type: 'unit_converter' })}
+          className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeftRight className="w-4 h-4 text-[#1769FF]" />
+          <span className="hidden sm:inline">Converter</span>
         </button>
-        <div>
-          <p className="text-xs font-semibold text-[#1769FF]">Anthropometrics</p>
-          <h1 className="font-display text-3xl font-bold">Body Measurements</h1>
-        </div>
       </div>
 
       {/* Live BMI Screening Card */}
@@ -468,15 +663,127 @@ export const MeasurementsTrackerScreen: React.FC = () => {
         onSubmit={handleSubmit}
         className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4"
       >
-        <h2 className="font-semibold text-base">Record Measurements</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-base">Record Measurements</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              {(['kg', 'lbs', 'st'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => handleWeightUnitSwitch(u)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold ${
+                    settings.weightUnit === u
+                      ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              {(
+                [
+                  { id: 'cm', label: 'cm' },
+                  { id: 'ft_in', label: 'ft/in' },
+                  { id: 'in', label: 'in' },
+                  { id: 'm', label: 'm' },
+                ] as const
+              ).map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => handleHeightUnitSwitch(u.id)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold ${
+                    settings.heightUnit === u.id
+                      ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {u.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              {(['cm', 'in'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => handleBodyUnitSwitch(u)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                    bodyUnit === u
+                      ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Body: {u}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              Weight ({settings.weightUnit})
+            </span>
+            <input
+              type="number"
+              step="0.1"
+              value={weightVal}
+              onChange={(e) => setWeightVal(e.target.value)}
+              className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums"
+            />
+          </label>
+
+          {settings.heightUnit === 'ft_in' ? (
+            <div>
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Height (ft / in)
+              </span>
+              <div className="mt-1 grid grid-cols-2 gap-1.5">
+                <input
+                  type="number"
+                  aria-label="Height feet"
+                  value={heightFeet}
+                  onChange={(e) => setHeightFeet(e.target.value)}
+                  placeholder="ft"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-sm tabular-nums"
+                />
+                <input
+                  type="number"
+                  aria-label="Height inches"
+                  min={0}
+                  max={11}
+                  value={heightInches}
+                  onChange={(e) => setHeightInches(e.target.value)}
+                  placeholder="in"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-sm tabular-nums"
+                />
+              </div>
+            </div>
+          ) : (
+            <label className="block">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Height ({settings.heightUnit})
+              </span>
+              <input
+                type="number"
+                step={settings.heightUnit === 'm' ? '0.01' : '0.1'}
+                value={heightVal}
+                onChange={(e) => setHeightVal(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums"
+              />
+            </label>
+          )}
+
           {[
-            { label: 'Weight (kg)', val: weightKg, set: setWeightKg },
-            { label: 'Height (cm)', val: heightCm, set: setHeightCm },
-            { label: 'Waist (cm)', val: waistCm, set: setWaistCm },
-            { label: 'Chest (cm)', val: chestCm, set: setChestCm },
-            { label: 'Arms (cm)', val: armsCm, set: setArmsCm },
-            { label: 'Thighs (cm)', val: thighsCm, set: setThighsCm },
+            { label: `Waist (${bodyUnit})`, val: waistVal, set: setWaistVal },
+            { label: `Chest (${bodyUnit})`, val: chestVal, set: setChestVal },
+            { label: `Arms (${bodyUnit})`, val: armsVal, set: setArmsVal },
+            { label: `Thighs (${bodyUnit})`, val: thighsVal, set: setThighsVal },
           ].map((field) => (
             <label key={field.label} className="block">
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
@@ -511,8 +818,11 @@ export const MeasurementsTrackerScreen: React.FC = () => {
               <div key={m.id} className="py-3 text-sm flex flex-wrap justify-between gap-2">
                 <span className="font-medium">{new Date(m.date).toLocaleDateString()}</span>
                 <span className="font-mono-num text-xs text-slate-600 dark:text-slate-300">
-                  {m.weightKg}kg · Waist {m.waistCm ?? '—'}cm · Chest {m.chestCm ?? '—'}cm · Arms{' '}
-                  {m.armsCm ?? '—'}cm · Thighs {m.thighsCm ?? '—'}cm
+                  {formatWeight(m.weightKg, settings.weightUnit)} ·{' '}
+                  {formatHeight(m.heightCm, settings.heightUnit)} · Waist{' '}
+                  {formatLength(m.waistCm, bodyUnit)} · Chest {formatLength(m.chestCm, bodyUnit)} ·
+                  Arms {formatLength(m.armsCm, bodyUnit)} · Thighs{' '}
+                  {formatLength(m.thighsCm, bodyUnit)}
                 </span>
               </div>
             ))}
@@ -524,8 +834,14 @@ export const MeasurementsTrackerScreen: React.FC = () => {
 };
 
 export const ProgressPhotosScreen: React.FC = () => {
-  const { progressPhotos, profile, addProgressPhoto, deleteProgressPhoto, navigateTab } =
-    useFitness();
+  const {
+    progressPhotos,
+    profile,
+    settings,
+    addProgressPhoto,
+    deleteProgressPhoto,
+    navigateTab,
+  } = useFitness();
   const [label, setLabel] = useState<'Front' | 'Side' | 'Back' | 'Check-in'>('Front');
   const [notes, setNotes] = useState('');
 
@@ -625,7 +941,8 @@ export const ProgressPhotosScreen: React.FC = () => {
                     {p.label} · {new Date(p.date).toLocaleDateString()}
                   </div>
                   <div className="text-xs text-slate-500">
-                    {p.weightKg ? `${p.weightKg} kg` : ''} {p.notes ? `· ${p.notes}` : ''}
+                    {p.weightKg ? formatWeight(p.weightKg, settings.weightUnit) : ''}{' '}
+                    {p.notes ? `· ${p.notes}` : ''}
                   </div>
                 </div>
                 <button

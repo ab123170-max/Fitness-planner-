@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Bell,
   Check,
   Database,
@@ -17,7 +18,11 @@ import {
   restoreFromBackup,
   validateBackupPayload,
 } from '../db/database';
-import { GOAL_LABELS } from '../utils/fitnessMath';
+import {
+  formatHeight,
+  formatWeight,
+  GOAL_LABELS,
+} from '../utils/fitnessMath';
 
 export const ProfileScreen: React.FC = () => {
   const { profile, settings, toggleTheme, updateSettings, setScreen } = useFitness();
@@ -59,7 +64,12 @@ export const ProfileScreen: React.FC = () => {
         <div>
           <div className="text-xs text-slate-500">Height / Weight</div>
           <div className="mt-1 font-mono-num font-semibold text-sm">
-            {profile ? `${profile.heightCm}cm · ${profile.weightKg}kg` : '—'}
+            {profile
+              ? `${formatHeight(profile.heightCm, settings.heightUnit)} · ${formatWeight(
+                  profile.weightKg,
+                  settings.weightUnit
+                )}`
+              : '—'}
           </div>
         </div>
         <div>
@@ -70,7 +80,7 @@ export const ProfileScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Theme & Units */}
+      {/* Theme & Multi-Unit Preferences */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
         <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -95,19 +105,124 @@ export const ProfileScreen: React.FC = () => {
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="font-semibold text-sm">Weight Units</div>
-            <div className="text-xs text-slate-500">Kilograms (kg) or Pounds (lbs)</div>
+            <div className="text-xs text-slate-500">Kilograms, Pounds, or Stone</div>
           </div>
-          <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-            {(['kg', 'lbs'] as const).map((unit) => (
+          <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start sm:self-auto">
+            {(
+              [
+                { id: 'kg', label: 'kg' },
+                { id: 'lbs', label: 'lbs' },
+                { id: 'st', label: 'st' },
+              ] as const
+            ).map((unit) => (
+              <button
+                key={unit.id}
+                type="button"
+                onClick={() => updateSettings({ weightUnit: unit.id })}
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold ${
+                  settings.weightUnit === unit.id
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {unit.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm">Height Units</div>
+            <div className="text-xs text-slate-500">cm, ft/in, inches, or meters</div>
+          </div>
+          <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start sm:self-auto">
+            {(
+              [
+                { id: 'cm', label: 'cm' },
+                { id: 'ft_in', label: 'ft/in' },
+                { id: 'in', label: 'in' },
+                { id: 'm', label: 'm' },
+              ] as const
+            ).map((unit) => (
+              <button
+                key={unit.id}
+                type="button"
+                onClick={() => updateSettings({ heightUnit: unit.id })}
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold ${
+                  settings.heightUnit === unit.id
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {unit.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm">Body Measurements</div>
+            <div className="text-xs text-slate-500">Waist, chest, arms & thighs</div>
+          </div>
+          <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start sm:self-auto">
+            {(['cm', 'in'] as const).map((unit) => (
               <button
                 key={unit}
                 type="button"
-                onClick={() => updateSettings({ weightUnit: unit })}
+                onClick={() => updateSettings({ bodyMeasurementUnit: unit })}
                 className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold ${
-                  settings.weightUnit === unit
+                  settings.bodyMeasurementUnit === unit
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm">Cardio Distance</div>
+            <div className="text-xs text-slate-500">Kilometers, Miles, or Meters</div>
+          </div>
+          <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start sm:self-auto">
+            {(['km', 'mi', 'm'] as const).map((unit) => (
+              <button
+                key={unit}
+                type="button"
+                onClick={() => updateSettings({ distanceUnit: unit })}
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold ${
+                  settings.distanceUnit === unit
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm">Energy Units</div>
+            <div className="text-xs text-slate-500">Kilocalories (kcal) or Kilojoules (kJ)</div>
+          </div>
+          <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start sm:self-auto">
+            {(['kcal', 'kJ'] as const).map((unit) => (
+              <button
+                key={unit}
+                type="button"
+                onClick={() => updateSettings({ energyUnit: unit })}
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold ${
+                  settings.energyUnit === unit
                     ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
@@ -119,8 +234,22 @@ export const ProfileScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Reminders & Backup Navigation */}
-      <div className="grid sm:grid-cols-2 gap-3">
+      {/* Unit Converter, Reminders & Backup Navigation */}
+      <div className="grid sm:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'unit_converter' })}
+          className="min-h-[68px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3 text-left hover:border-[#1769FF] transition"
+        >
+          <ArrowLeftRight className="w-5 h-5 text-[#1769FF] shrink-0" />
+          <div>
+            <div className="font-semibold text-sm">Unit Converter</div>
+            <div className="text-xs text-slate-500">
+              Weight, height, pace, energy & water
+            </div>
+          </div>
+        </button>
+
         <button
           type="button"
           onClick={() => setScreen({ type: 'reminders' })}
@@ -128,9 +257,9 @@ export const ProfileScreen: React.FC = () => {
         >
           <Bell className="w-5 h-5 text-[#1769FF] shrink-0" />
           <div>
-            <div className="font-semibold text-sm">Daily Fitness Reminders</div>
+            <div className="font-semibold text-sm">Daily Reminders</div>
             <div className="text-xs text-slate-500">
-              Workouts, water, walking, stretching & sleep
+              Workouts, water, walking & sleep
             </div>
           </div>
         </button>
@@ -142,9 +271,9 @@ export const ProfileScreen: React.FC = () => {
         >
           <Database className="w-5 h-5 text-[#16A34A] shrink-0" />
           <div>
-            <div className="font-semibold text-sm">Backup, Restore & Storage</div>
+            <div className="font-semibold text-sm">Backup & Restore</div>
             <div className="text-xs text-slate-500">
-              Export JSON, import backups & inspect local DB
+              Export JSON & inspect local DB
             </div>
           </div>
         </button>

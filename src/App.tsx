@@ -30,6 +30,7 @@ import {
   WorkoutProgramsScreen,
   WorkoutsCalendarScreen,
 } from './screens/WorkoutsHubScreen';
+import { UnitConverterScreen } from './screens/UnitConverterScreen';
 
 const ScreenRouter: React.FC = () => {
   const { screen, profile } = useFitness();
@@ -106,6 +107,8 @@ const ScreenRouter: React.FC = () => {
         return <RemindersScreen />;
       case 'settings_backup':
         return <SettingsBackupScreen />;
+      case 'unit_converter':
+        return <UnitConverterScreen />;
       default:
         return <HomeScreen />;
     }

@@ -228,6 +228,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   id: 'primary',
   theme: 'light',
   weightUnit: 'kg',
+  heightUnit: 'cm',
+  bodyMeasurementUnit: 'cm',
+  distanceUnit: 'km',
+  energyUnit: 'kcal',
   activeProgramId: 'prog-beginner',
   notificationsEnabled: false,
   reminders: [
@@ -343,6 +347,8 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
       'light';
     settings = { ...DEFAULT_SETTINGS, theme: savedTheme };
     await putItem('appSettings', settings);
+  } else {
+    settings = { ...DEFAULT_SETTINGS, ...settings };
   }
 
   if (schedules.length === 0) {
