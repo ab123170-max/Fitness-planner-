@@ -55,7 +55,7 @@ jobs:
               repair = 'capacitor-config';
             } else if (lower.includes('eresolve') || lower.includes('unable to resolve dependency tree')) {
               repair = 'npm-peer-deps';
-            } else if (lower.includes('permission denied') && lower.includes('gradlew')) {
+            } else if (lower.includes('could not find the android platform') || lower.includes('install it in your project first') && lower.includes('@capacitor/android')) {\n              repair = 'capacitor-android-platform';\n            } else if (lower.includes('permission denied') && lower.includes('gradlew')) {
               repair = 'gradle-permission';
             }
 
@@ -101,7 +101,7 @@ jobs:
                 const updated = file.content.replace('run: npm install', 'run: npm install --legacy-peer-deps');
                 changed = await putFile(path, updated, 'Auto-fix: handle npm peer dependency conflict', file);
               }
-            } else if (repair === 'gradle-permission') {
+            } else if (repair === 'capacitor-android-platform') {\n              const path = 'package.json';\n              const file = await getFile(path);\n              if (file) {\n                const pkg = JSON.parse(file.content);\n                pkg.dependencies = pkg.dependencies || {};\n                if (!pkg.dependencies['@capacitor/android']) {\n                  pkg.dependencies['@capacitor/android'] = '^7.4.3';\n                  changed = await putFile(path, JSON.stringify(pkg, null, 2) + '\\n', 'Auto-fix: install Capacitor Android platform', file);\n                }\n              }\n            } else if (repair === 'gradle-permission') {
               const path = '.github/workflows/build-apk.yml';
               const file = await getFile(path);
               if (file && !file.content.includes('chmod +x ./gradlew')) {
