@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Detect failure and apply safe automatic repairs
         uses: actions/github-script@v7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           script: |
             const owner = context.repo.owner;
@@ -109,7 +111,8 @@ jobs:
             }
 
             if (changed) {
-              core.notice(`Auto-fix '${repair}' committed to main. A fresh APK build will start automatically.`);
+              await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: 'build-apk.yml', ref: 'main' });
+              core.notice(`Auto-fix '${repair}' committed to main and a fresh APK build was dispatched.`);
               return;
             }
 
