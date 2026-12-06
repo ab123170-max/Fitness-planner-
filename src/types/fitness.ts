@@ -543,4 +543,12 @@ export type AppScreen =
   | { type: 'ai_generator' }
   | { type: 'reminders' }
   | { type: 'settings_backup' }
-  | { type: 'unit_converter' };
+  | { type: 'unit_converter' }
+  | {
+      type: 'live_training';
+      exerciseId: string;
+      targetSets?: number;
+      targetReps?: string;
+      restSeconds?: number;
+      fromScreen?: AppScreen;
+    };

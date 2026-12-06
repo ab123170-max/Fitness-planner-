@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
   Check,
   CheckCircle2,
   Pause,
@@ -8,7 +9,7 @@ import {
   SkipForward,
   Timer,
 } from 'lucide-react';
-import { ExerciseDiagram } from '../components/ExerciseDiagram';
+import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { useFitness } from '../context/FitnessContext';
 import { getExerciseById } from '../data/exercises';
 import { CompletedExerciseLog, DayOfWeek } from '../types/fitness';
@@ -428,7 +429,27 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           </div>
         </div>
 
-        <ExerciseDiagram diagramType={activeEx.diagramType} />
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() =>
+              setScreen({
+                type: 'live_training',
+                exerciseId: activeEx.id,
+                targetSets: activeItem.scheduled.sets,
+                targetReps: activeItem.scheduled.reps,
+                restSeconds: currentMetrics.restSecondsInput,
+                fromScreen: { type: 'active_workout', dayOfWeek },
+              })
+            }
+            className="min-h-[44px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
+          >
+            <Camera className="w-4 h-4" />
+            <span>START LIVE TRAINING</span>
+          </button>
+        </div>
+
+        <ExerciseAnimator exercise={activeEx} workoutCompact />
 
         {/* Detailed Set / Weight / Duration / Distance / Rest Logging Inputs */}
         <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">

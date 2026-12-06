@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowUpCircle,
   Calendar,
+  Camera,
   Check,
   ChevronRight,
   Clock,
@@ -22,7 +23,9 @@ import {
   Trash2,
   Wind,
 } from 'lucide-react';
-import { ExerciseDiagram } from '../components/ExerciseDiagram';
+import { ExerciseAnimator } from '../components/ExerciseAnimator';
+import { ExerciseMuscleSpotlight } from '../components/ExerciseMuscleSpotlight';
+import { ExercisePostureSequence } from '../components/ExercisePostureSequence';
 import { useFitness } from '../context/FitnessContext';
 import {
   ALL_DIFFICULTIES,
@@ -33,8 +36,9 @@ import {
   filterExercises,
   getExerciseById,
 } from '../data/exercises';
+import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { getMachineByExerciseId, GYM_MACHINES } from '../data/gymMachines';
-import { MAJOR_MUSCLE_GROUPS, MUSCLE_TAXONOMY } from '../data/muscleTaxonomy';
+import { getMuscleDefinition, MAJOR_MUSCLE_GROUPS, MUSCLE_TAXONOMY } from '../data/muscleTaxonomy';
 import { DAYS_OF_WEEK, WORKOUT_PROGRAMS } from '../data/programs';
 import { getTodayDayOfWeek } from '../db/database';
 import {
@@ -1455,7 +1459,7 @@ export const ExerciseLibraryScreen: React.FC<{
               key={ex.id}
               className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-4"
             >
-              <ExerciseDiagram diagramType={ex.diagramType} compact />
+              <ExerciseAnimator exercise={ex} cardPreview />
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-medium text-[#1769FF] truncate">
                   {ex.majorGroup} · {ex.subGroup} · {ex.difficulty}
@@ -1551,6 +1555,15 @@ export const ExerciseDetailScreen: React.FC<{
   };
 
   const linkedMachine = getMachineByExerciseId(exercise.id);
+  const animationSpec = getExerciseAnimation(exercise.id);
+  const stabilizerLabels = (animationSpec?.stabilizerMuscleIds || [])
+    .filter(
+      (id) =>
+        !exercise.muscleIds.includes(id) &&
+        !(exercise.secondaryMuscleIds || []).includes(id)
+    )
+    .map((id) => getMuscleDefinition(id)?.name)
+    .filter((name): name is string => Boolean(name));
 
   return (
     <div className="space-y-6">
@@ -1576,6 +1589,23 @@ export const ExerciseDetailScreen: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() =>
+              setScreen({
+                type: 'live_training',
+                exerciseId: exercise.id,
+                targetSets: exercise.defaultSets,
+                targetReps: exercise.defaultReps,
+                restSeconds: exercise.defaultRestSeconds,
+                fromScreen: { type: 'exercise_detail', exerciseId: exercise.id, fromScreen },
+              })
+            }
+            className="min-h-[44px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
+          >
+            <Camera className="w-4 h-4" />
+            <span>START LIVE TRAINING</span>
+          </button>
           {linkedMachine && (
             <button
               type="button"
@@ -1622,150 +1652,162 @@ export const ExerciseDetailScreen: React.FC<{
         </div>
       )}
 
-      {/* Visual Movement Diagram */}
-      <ExerciseDiagram diagramType={exercise.diagramType} />
-
-      {/* Quick Specs Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Difficulty Level</div>
-          <div className="mt-1 font-semibold text-sm text-[#101828] dark:text-white">
-            {exercise.difficulty}
-          </div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Equipment Required</div>
-          <div className="mt-1 font-semibold text-sm text-[#101828] dark:text-white">
-            {exercise.equipment}
-          </div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            Recommended Sets & Reps
-          </div>
-          <div className="mt-1 font-semibold text-sm font-mono-num text-[#101828] dark:text-white">
-            {exercise.defaultSets} × {exercise.defaultReps}
-          </div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Rest Time</div>
-          <div className="mt-1 font-semibold text-sm font-mono-num text-[#101828] dark:text-white">
-            {exercise.defaultRestSeconds > 0 ? `${exercise.defaultRestSeconds}s` : 'Minimal / As Needed'}
-          </div>
-        </div>
-      </div>
-
-      {/* Muscles & Classification */}
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#1769FF]">
-            <Activity className="w-4 h-4" />
-            <span>Target Muscle & Primary Focus</span>
-          </div>
-          <p className="font-semibold text-sm text-[#101828] dark:text-white">
-            {exercise.primaryMuscle}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Primary Targets: {exercise.targetMuscles.join(' · ')}
-          </p>
+      {/* Side-by-Side Animated Demonstration & Instruction Panel */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-7 space-y-4">
+          <ExerciseAnimator
+            exercise={exercise}
+            machineSetupBanner={
+              linkedMachine
+                ? `${linkedMachine.setupGuide.seatHeight} ${linkedMachine.setupGuide.handlePosition}`
+                : undefined
+            }
+          />
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <Layers className="w-4 h-4" />
-            <span>Secondary Muscles & Context</span>
+        {/* Right-Hand Structured Instruction Panel */}
+        <aside className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#1769FF]">
+                Exercise Instruction Panel
+              </p>
+              <h2 className="font-display text-xl font-bold text-[#101828] dark:text-white">
+                {exercise.name}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {exercise.difficulty} · {exercise.equipment}
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-end gap-1">
+                <Layers className="w-3.5 h-3.5 text-[#1769FF]" />
+                <span>Volume & Rest</span>
+              </div>
+              <div className="font-mono-num text-sm font-bold text-[#101828] dark:text-white">
+                {exercise.defaultSets} × {exercise.defaultReps}
+              </div>
+              <div className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+                {exercise.defaultRestSeconds > 0
+                  ? `${exercise.defaultRestSeconds}s rest`
+                  : 'Minimal rest'}
+              </div>
+            </div>
           </div>
-          <p className="font-semibold text-sm text-[#101828] dark:text-white">
-            {exercise.secondaryMuscles.length > 0
-              ? exercise.secondaryMuscles.join(' · ')
-              : 'Single-joint / isolated recruitment'}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Environment: {exercise.environmentTags.join(' · ')} · Goals:{' '}
-            {exercise.goalTags.join(' · ')}
-          </p>
-        </div>
-      </div>
 
-      {/* Neck Safety Callout when relevant */}
-      {exercise.majorGroup === 'Neck' && (
-        <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-4 flex items-start gap-3">
-          <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-            <span className="font-semibold block">Cervical Spine Safety Notice</span>
-            Beginners must strictly use gentle, controlled isometric hand resistance and avoid
-            heavy external neck loading, neck harnesses, or sudden ballistic movement.
+          {/* Target, Secondary & Stabilizer Muscles */}
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-[#1769FF]">
+              <Activity className="w-3.5 h-3.5" />
+              <span>Muscles Engaged</span>
+            </div>
+            <p className="text-slate-700 dark:text-slate-200">
+              <span className="font-semibold">Target:</span> {exercise.primaryMuscle} (
+              {exercise.targetMuscles.join(', ')})
+            </p>
+            <p className="text-slate-600 dark:text-slate-300">
+              <span className="font-semibold">Secondary:</span>{' '}
+              {exercise.secondaryMuscles.length > 0
+                ? exercise.secondaryMuscles.join(', ')
+                : 'Single-joint isolation'}
+            </p>
+            {stabilizerLabels.length > 0 && (
+              <p className="text-slate-600 dark:text-slate-300">
+                <span className="font-semibold">Stabilizers:</span> {stabilizerLabels.join(', ')}
+              </p>
+            )}
           </div>
-        </div>
-      )}
 
-      {/* Starting Position & Breathing Technique */}
-      <div className="grid md:grid-cols-2 gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
-          <h2 className="font-semibold text-base text-[#101828] dark:text-white">
-            Starting Position
-          </h2>
-          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-            {exercise.startingPosition}
-          </p>
-        </div>
+          {/* Neck Safety Callout when relevant */}
+          {exercise.majorGroup === 'Neck' && (
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-3.5 flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                <span className="font-semibold block">Cervical Spine Safety Notice</span>
+                Beginners must use gentle isometric hand resistance and avoid heavy neck loading or
+                sudden ballistic movement.
+              </div>
+            </div>
+          )}
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
-          <h2 className="font-semibold text-base text-[#101828] dark:text-white flex items-center gap-2">
-            <Wind className="w-4 h-4 text-[#1769FF]" />
-            <span>Correct Breathing Technique</span>
-          </h2>
-          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-            {exercise.breathingTechnique}
-          </p>
-        </div>
-      </div>
+          {/* Starting Position */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1">
+            <h3 className="text-xs font-semibold text-[#101828] dark:text-white">
+              Starting Position
+            </h3>
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              {exercise.startingPosition}
+            </p>
+          </div>
 
-      {/* Step-by-Step Instructions, Mistakes & Safety */}
-      <div className="grid md:grid-cols-2 gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-          <h2 className="font-semibold text-base flex items-center gap-2 text-[#101828] dark:text-white">
-            <Dumbbell className="w-4 h-4 text-[#1769FF]" />
-            <span>Step-by-Step Instructions</span>
-          </h2>
-          <ol className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
-            {exercise.instructions.map((step, i) => (
-              <li key={i} className="flex gap-2.5">
-                <span className="font-mono-num text-xs font-bold text-[#1769FF] pt-0.5">
-                  0{i + 1}.
-                </span>
-                <span>{step}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-
-        <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-            <h2 className="font-semibold text-base text-[#101828] dark:text-white flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <span>Common Mistakes</span>
-            </h2>
-            <ul className="mt-2.5 space-y-2 text-sm text-slate-600 dark:text-slate-300 list-disc pl-5">
-              {exercise.commonMistakes.map((m, i) => (
-                <li key={i}>{m}</li>
+          {/* Step-by-Step Instructions */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold flex items-center gap-1.5 text-[#101828] dark:text-white">
+              <Dumbbell className="w-3.5 h-3.5 text-[#1769FF]" />
+              <span>Step-by-Step Execution</span>
+            </h3>
+            <ol className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+              {exercise.instructions.map((step, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="font-mono-num text-[11px] font-bold text-[#1769FF] pt-0.5 shrink-0">
+                    0{i + 1}.
+                  </span>
+                  <span className="leading-relaxed">{step}</span>
+                </li>
               ))}
-            </ul>
+            </ol>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-            <h2 className="font-semibold text-base text-[#101828] dark:text-white flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-[#16A34A]" />
-              <span>Safety Precautions</span>
-            </h2>
-            <ul className="mt-2.5 space-y-2 text-sm text-slate-600 dark:text-slate-300 list-disc pl-5">
-              {exercise.safetyInstructions.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-            </ul>
+          {/* Breathing Technique */}
+          <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50 p-3.5 space-y-1">
+            <h3 className="text-xs font-semibold text-[#101828] dark:text-white flex items-center gap-1.5">
+              <Wind className="w-3.5 h-3.5 text-[#1769FF]" />
+              <span>Breathing Technique</span>
+            </h3>
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              {exercise.breathingTechnique}
+            </p>
           </div>
-        </div>
+
+          {/* Common Mistakes & Safety Precautions */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-1 gap-3 pt-1">
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold text-[#101828] dark:text-white flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                <span>Common Mistakes</span>
+              </h3>
+              <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300 list-disc pl-4">
+                {exercise.commonMistakes.map((m, i) => (
+                  <li key={i}>{m}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold text-[#101828] dark:text-white flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-[#16A34A]" />
+                <span>Safety Precautions</span>
+              </h3>
+              <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300 list-disc pl-4">
+                {exercise.safetyInstructions.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </aside>
       </div>
+
+      {/* Starting, Mid-Movement, Ending & Correct vs Incorrect Posture Cards */}
+      <ExercisePostureSequence exercise={exercise} />
+
+      {/* Interactive Front & Back Muscle Spotlight */}
+      <ExerciseMuscleSpotlight
+        exercise={exercise}
+        onInspectMuscle={(muscleId) =>
+          setScreen({ type: 'muscle_coverage', initialMuscleId: muscleId })
+        }
+      />
 
       {/* Easier & Harder Variations */}
       <div className="grid sm:grid-cols-2 gap-4">

@@ -38,6 +38,27 @@ jobs:
       - name: Sync web app into Android
         run: npx cap sync android
 
+      - name: Configure Android camera and haptic permissions
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          node -e '
+            const fs = require("fs");
+            const file = process.argv[1];
+            let xml = fs.readFileSync(file, "utf8");
+            const perms = [
+              "<uses-permission android:name=\"android.permission.CAMERA\" />",
+              "<uses-permission android:name=\"android.permission.VIBRATE\" />",
+              "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />",
+              "<uses-feature android:name=\"android.hardware.camera.front\" android:required=\"false\" />"
+            ];
+            for (const p of perms) {
+              if (!xml.includes(p)) {
+                xml = xml.replace("<application", "    " + p + "\n    <application");
+              }
+            }
+            fs.writeFileSync(file, xml);
+          ' "$MANIFEST"
+
       - name: Build debug APK
         working-directory: android
         run: |

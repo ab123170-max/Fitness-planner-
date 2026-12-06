@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Award,
+  Camera,
   CheckCircle2,
   Clock,
   Dumbbell,
@@ -14,6 +15,9 @@ import {
   Sliders,
   Wind,
 } from 'lucide-react';
+import { ExerciseAnimator } from '../components/ExerciseAnimator';
+import { ExerciseMuscleSpotlight } from '../components/ExerciseMuscleSpotlight';
+import { ExercisePostureSequence } from '../components/ExercisePostureSequence';
 import { MachineDiagram } from '../components/MachineDiagram';
 import { useFitness } from '../context/FitnessContext';
 import { getExerciseById } from '../data/exercises';
@@ -155,6 +159,8 @@ export const MachineDetailScreen: React.FC<{
     { label: '7. Range-of-Motion Adjustment', value: machine.setupGuide.rangeOfMotionAdjustment },
   ];
 
+  const linkedExercise = getExerciseById(machine.exerciseId);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -179,6 +185,29 @@ export const MachineDetailScreen: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {linkedExercise && (
+            <button
+              type="button"
+              onClick={() =>
+                setScreen({
+                  type: 'live_training',
+                  exerciseId: linkedExercise.id,
+                  targetSets: machine.recommendedSets,
+                  targetReps: machine.recommendedReps,
+                  restSeconds: machine.restSeconds,
+                  fromScreen: {
+                    type: 'machine_detail',
+                    machineId: machine.machineId,
+                    fromScreen,
+                  },
+                })
+              }
+              className="min-h-[44px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
+            >
+              <Camera className="w-4 h-4" />
+              <span>START LIVE TRAINING</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleToggleEquipment}
@@ -222,8 +251,15 @@ export const MachineDetailScreen: React.FC<{
         </div>
       )}
 
-      {/* Machine Visual Diagram */}
-      <MachineDiagram variant={machine.diagramVariant} machineName={machine.machineName} />
+      {/* Animated Machine Movement Demonstration */}
+      {linkedExercise ? (
+        <ExerciseAnimator
+          exercise={linkedExercise}
+          machineSetupBanner={`${machine.setupGuide.seatHeight} ${machine.setupGuide.handlePosition}`}
+        />
+      ) : (
+        <MachineDiagram variant={machine.diagramVariant} machineName={machine.machineName} />
+      )}
 
       {/* Quick Key Specs (Sets/Reps, Rest, Beginner Weight) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -283,6 +319,19 @@ export const MachineDetailScreen: React.FC<{
           </p>
         </div>
       </div>
+
+      {/* Posture Keyframes & Interactive Muscle Spotlight */}
+      {linkedExercise && (
+        <>
+          <ExercisePostureSequence exercise={linkedExercise} />
+          <ExerciseMuscleSpotlight
+            exercise={linkedExercise}
+            onInspectMuscle={(muscleId) =>
+              setScreen({ type: 'muscle_coverage', initialMuscleId: muscleId })
+            }
+          />
+        </>
+      )}
 
       {/* Beginner Weight Note */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-start gap-3">

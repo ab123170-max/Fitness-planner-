@@ -49,9 +49,24 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globIgnores: ['**/mediapipe/**'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: /\/mediapipe\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'mediapipe-assets-cache',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 60,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -87,6 +102,42 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Serves MediaPipe Vision WASM locally in dev and copies it into dist/mediapipe/wasm on build
+      // so both PWA and Capacitor Android APK run pose estimation fully on-device offline.
+      {
+        name: 'mediapipe-wasm-assets',
+        configureServer(server) {
+          const wasmDir = path.resolve(__dirname, 'node_modules/@mediapipe/tasks-vision/wasm');
+          server.middlewares.use('/mediapipe/wasm', (req, res, next) => {
+            const reqUrl = (req.url || '').split('?')[0].replace(/^\/+/, '');
+            if (!reqUrl || reqUrl.includes('..')) {
+              next();
+              return;
+            }
+            const filePath = path.join(wasmDir, reqUrl);
+            if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+              next();
+              return;
+            }
+            if (filePath.endsWith('.wasm')) {
+              res.setHeader('Content-Type', 'application/wasm');
+            } else if (filePath.endsWith('.js')) {
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            }
+            res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+            fs.createReadStream(filePath).pipe(res);
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const wasmSrc = path.resolve(__dirname, 'node_modules/@mediapipe/tasks-vision/wasm');
+          const wasmDest = path.resolve(__dirname, 'dist/mediapipe/wasm');
+          if (fs.existsSync(wasmSrc)) {
+            fs.mkdirSync(wasmDest, {recursive: true});
+            fs.cpSync(wasmSrc, wasmDest, {recursive: true, force: true});
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

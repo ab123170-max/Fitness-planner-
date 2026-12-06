@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Camera,
   Check,
   CheckCircle2,
   Pause,
@@ -10,8 +11,9 @@ import {
   ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
-import { ExerciseDiagram } from '../components/ExerciseDiagram';
+import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { useFitness } from '../context/FitnessContext';
+import { getExerciseById } from '../data/exercises';
 import {
   distanceFromKm,
   distanceToKm,
@@ -73,7 +75,7 @@ const CHINUP_STAGES = [
 ];
 
 export const ChinUpTrainerScreen: React.FC = () => {
-  const { chinUpProgress, logChinUpSession, navigateTab } = useFitness();
+  const { chinUpProgress, logChinUpSession, navigateTab, setScreen } = useFitness();
   const latestStage =
     chinUpProgress.length > 0
       ? chinUpProgress[chinUpProgress.length - 1].stageIndex
@@ -128,21 +130,39 @@ export const ChinUpTrainerScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab('home')}
+            aria-label="Back to home"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs font-semibold text-[#1769FF]">Calisthenics Progression</p>
+            <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
+              Chin-Up Trainer
+            </h1>
+          </div>
+        </div>
         <button
           type="button"
-          onClick={() => navigateTab('home')}
-          aria-label="Back to home"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          onClick={() =>
+            setScreen({
+              type: 'live_training',
+              exerciseId: selectedStage === 0 ? 'arm-dead-hangs' : 'cal-chinups',
+              targetSets: Number(sets) || 3,
+              targetReps: String(stage.targetMetric),
+              fromScreen: { type: 'chinup_trainer' },
+            })
+          }
+          className="min-h-[44px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <Camera className="w-4 h-4" />
+          <span>START LIVE TRAINING</span>
         </button>
-        <div>
-          <p className="text-xs font-semibold text-[#1769FF]">Calisthenics Progression</p>
-          <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
-            Chin-Up Trainer
-          </h1>
-        </div>
       </div>
 
       {/* Metrics Summary */}
@@ -188,7 +208,13 @@ export const ChinUpTrainerScreen: React.FC = () => {
         </div>
 
         <div className="grid md:grid-cols-2 gap-5 pt-2 items-center">
-          <ExerciseDiagram diagramType="chinup" />
+          {(() => {
+            const ex =
+              getExerciseById(
+                selectedStage === 0 ? 'arm-dead-hangs' : 'cal-chinups'
+              ) || getExerciseById('cal-chinups');
+            return ex ? <ExerciseAnimator exercise={ex} workoutCompact /> : null;
+          })()}
           <form onSubmit={handleLog} className="space-y-3">
             <div>
               <p className="text-xs font-semibold text-[#1769FF]">
@@ -328,7 +354,7 @@ const PUSHUP_STAGES = [
 ];
 
 export const PushUpTrainerScreen: React.FC = () => {
-  const { pushUpProgress, logPushUpSession, navigateTab } = useFitness();
+  const { pushUpProgress, logPushUpSession, navigateTab, setScreen } = useFitness();
 
   // Compute safe recommended stage based strictly on performance + good form
   const recommendedStage = useMemo(() => {
@@ -388,21 +414,46 @@ export const PushUpTrainerScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab('home')}
+            aria-label="Back to home"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs font-semibold text-[#1769FF]">Form-First Progression</p>
+            <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
+              Push-Up Trainer
+            </h1>
+          </div>
+        </div>
         <button
           type="button"
-          onClick={() => navigateTab('home')}
-          aria-label="Back to home"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          onClick={() =>
+            setScreen({
+              type: 'live_training',
+              exerciseId:
+                selectedStage <= 1
+                  ? 'chest-incline-pushups'
+                  : selectedStage === 4
+                  ? 'chest-diamond-pushups'
+                  : selectedStage === 5
+                  ? 'chest-decline-pushups'
+                  : 'cal-pushups',
+              targetSets: Number(sets) || 3,
+              targetReps: String(stage.targetReps),
+              fromScreen: { type: 'pushup_trainer' },
+            })
+          }
+          className="min-h-[44px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <Camera className="w-4 h-4" />
+          <span>START LIVE TRAINING</span>
         </button>
-        <div>
-          <p className="text-xs font-semibold text-[#1769FF]">Form-First Progression</p>
-          <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
-            Push-Up Trainer
-          </h1>
-        </div>
       </div>
 
       {/* Form Recommendation Banner */}
@@ -446,7 +497,18 @@ export const PushUpTrainerScreen: React.FC = () => {
         </div>
 
         <div className="grid md:grid-cols-2 gap-5 pt-2 items-center">
-          <ExerciseDiagram diagramType="pushup" />
+          {(() => {
+            const targetId =
+              selectedStage <= 1
+                ? 'chest-incline-pushups'
+                : selectedStage === 4
+                ? 'chest-diamond-pushups'
+                : selectedStage === 5
+                ? 'chest-decline-pushups'
+                : 'cal-pushups';
+            const ex = getExerciseById(targetId) || getExerciseById('cal-pushups');
+            return ex ? <ExerciseAnimator exercise={ex} workoutCompact /> : null;
+          })()}
           <form onSubmit={handleLog} className="space-y-3">
             <p className="text-sm text-slate-600 dark:text-slate-300">{stage.cue}</p>
 
@@ -529,7 +591,7 @@ export const PushUpTrainerScreen: React.FC = () => {
 const PLANK_TARGETS = [15, 20, 30, 45, 60, 90, 120, 180];
 
 export const PlankTrainerScreen: React.FC = () => {
-  const { plankRecords, logPlankSession, navigateTab } = useFitness();
+  const { plankRecords, logPlankSession, navigateTab, setScreen } = useFitness();
   const [targetSeconds, setTargetSeconds] = useState(45);
   const [remaining, setRemaining] = useState(45);
   const [running, setRunning] = useState(false);
@@ -574,23 +636,41 @@ export const PlankTrainerScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab('home')}
+            aria-label="Back to home"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs font-semibold text-[#1769FF]">
+              Core Endurance · Best Hold: {bestHold}s
+            </p>
+            <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
+              Plank Trainer
+            </h1>
+          </div>
+        </div>
         <button
           type="button"
-          onClick={() => navigateTab('home')}
-          aria-label="Back to home"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          onClick={() =>
+            setScreen({
+              type: 'live_training',
+              exerciseId: 'cal-planks',
+              targetSets: 3,
+              targetReps: `${targetSeconds}s`,
+              fromScreen: { type: 'plank_trainer' },
+            })
+          }
+          className="min-h-[44px] px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <Camera className="w-4 h-4" />
+          <span>START LIVE TRAINING</span>
         </button>
-        <div>
-          <p className="text-xs font-semibold text-[#1769FF]">
-            Core Endurance · Best Hold: {bestHold}s
-          </p>
-          <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
-            Plank Trainer
-          </h1>
-        </div>
       </div>
 
       {/* Progression Levels: 15s -> 180s */}
@@ -613,7 +693,10 @@ export const PlankTrainerScreen: React.FC = () => {
 
       {/* Integrated Countdown Timer */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-5">
-        <ExerciseDiagram diagramType="plank" />
+        {(() => {
+          const ex = getExerciseById('cal-planks');
+          return ex ? <ExerciseAnimator exercise={ex} workoutCompact /> : null;
+        })()}
 
         <div className="text-center">
           <div className="text-xs text-slate-500 dark:text-slate-400">

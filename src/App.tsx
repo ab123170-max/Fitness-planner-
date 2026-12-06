@@ -11,6 +11,7 @@ import {
 } from './screens/CalisthenicsTrainers';
 import { GymMachinesHubScreen } from './screens/GymMachinesHubScreen';
 import { HomeScreen } from './screens/HomeScreen';
+import { LiveTrainingScreen } from './screens/LiveTrainingScreen';
 import { MachineDetailScreen } from './screens/MachineDetailScreen';
 import { MuscleCoverageScreen } from './screens/MuscleCoverageScreen';
 import { OnboardingScreen, ProfileSetupScreen, SplashScreen } from './screens/OnboardingFlow';
@@ -141,6 +142,16 @@ const ScreenRouter: React.FC = () => {
         return <SettingsBackupScreen />;
       case 'unit_converter':
         return <UnitConverterScreen />;
+      case 'live_training':
+        return (
+          <LiveTrainingScreen
+            exerciseId={screen.exerciseId}
+            targetSets={screen.targetSets}
+            targetReps={screen.targetReps}
+            restSeconds={screen.restSeconds}
+            fromScreen={screen.fromScreen}
+          />
+        );
       default:
         return <HomeScreen />;
     }
