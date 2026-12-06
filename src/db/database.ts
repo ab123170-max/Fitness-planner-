@@ -8,10 +8,12 @@ import {
   DayOfWeek,
   ExerciseRecord,
   FitnessGoalRecord,
+  MachineWorkoutRecord,
   MilestoneRecord,
   PlankSession,
   ProgressPhotoRecord,
   PushUpSession,
+  SavedCustomWorkout,
   UserProfile,
   WeightEntry,
   WorkoutDaySchedule,
@@ -19,14 +21,16 @@ import {
 import { buildInitialScheduleFromProgram, WORKOUT_PROGRAMS } from '../data/programs';
 
 const DB_NAME = 'fitplanner_ai_db';
-const DB_VERSION = 1;
+const DB_VERSION = 3;
 
 export const STORE_NAMES = {
   userProfile: 'userProfile',
   bodyMeasurements: 'bodyMeasurements',
   weightHistory: 'weightHistory',
   workoutSchedules: 'workoutSchedules',
+  customWorkouts: 'customWorkouts',
   exerciseRecords: 'exerciseRecords',
+  machineLogs: 'machineLogs',
   completedWorkouts: 'completedWorkouts',
   chinUpProgress: 'chinUpProgress',
   pushUpProgress: 'pushUpProgress',
@@ -65,7 +69,9 @@ export function openDatabase(): Promise<IDBDatabase> {
         'bodyMeasurements',
         'weightHistory',
         'workoutSchedules',
+        'customWorkouts',
         'exerciseRecords',
+        'machineLogs',
         'completedWorkouts',
         'chinUpProgress',
         'pushUpProgress',
@@ -291,8 +297,10 @@ export interface HydratedDatabaseState {
   profile: UserProfile | null;
   settings: AppSettings;
   schedules: WorkoutDaySchedule[];
+  customWorkouts: SavedCustomWorkout[];
   completedWorkouts: CompletedWorkout[];
   exerciseRecords: ExerciseRecord[];
+  machineLogs: MachineWorkoutRecord[];
   weightHistory: WeightEntry[];
   bodyMeasurements: BodyMeasurement[];
   chinUpProgress: ChinUpSession[];
@@ -311,8 +319,10 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
     profiles,
     settingsList,
     schedules,
+    customWorkouts,
     completedWorkouts,
     exerciseRecords,
+    machineLogs,
     weightHistory,
     bodyMeasurements,
     chinUpProgress,
@@ -326,8 +336,10 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
     getAllFromStore<UserProfile>('userProfile'),
     getAllFromStore<AppSettings>('appSettings'),
     getAllFromStore<WorkoutDaySchedule>('workoutSchedules'),
+    getAllFromStore<SavedCustomWorkout>('customWorkouts'),
     getAllFromStore<CompletedWorkout>('completedWorkouts'),
     getAllFromStore<ExerciseRecord>('exerciseRecords'),
+    getAllFromStore<MachineWorkoutRecord>('machineLogs'),
     getAllFromStore<WeightEntry>('weightHistory'),
     getAllFromStore<BodyMeasurement>('bodyMeasurements'),
     getAllFromStore<ChinUpSession>('chinUpProgress'),
@@ -366,8 +378,10 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
     profile: profiles.find((p) => p.id === 'primary') ?? null,
     settings,
     schedules,
+    customWorkouts,
     completedWorkouts,
     exerciseRecords,
+    machineLogs,
     weightHistory,
     bodyMeasurements,
     chinUpProgress,
@@ -386,7 +400,9 @@ export async function createFullBackup(): Promise<BackupPayload> {
     bodyMeasurements,
     weightHistory,
     workoutSchedules,
+    customWorkouts,
     exerciseRecords,
+    machineLogs,
     completedWorkouts,
     chinUpProgress,
     pushUpProgress,
@@ -401,7 +417,9 @@ export async function createFullBackup(): Promise<BackupPayload> {
     getAllFromStore<BodyMeasurement>('bodyMeasurements'),
     getAllFromStore<WeightEntry>('weightHistory'),
     getAllFromStore<WorkoutDaySchedule>('workoutSchedules'),
+    getAllFromStore<SavedCustomWorkout>('customWorkouts'),
     getAllFromStore<ExerciseRecord>('exerciseRecords'),
+    getAllFromStore<MachineWorkoutRecord>('machineLogs'),
     getAllFromStore<CompletedWorkout>('completedWorkouts'),
     getAllFromStore<ChinUpSession>('chinUpProgress'),
     getAllFromStore<PushUpSession>('pushUpProgress'),
@@ -414,7 +432,7 @@ export async function createFullBackup(): Promise<BackupPayload> {
   ]);
 
   return {
-    version: 1,
+    version: 3,
     appName: 'FitPlanner AI',
     createdAt: new Date().toISOString(),
     data: {
@@ -422,7 +440,9 @@ export async function createFullBackup(): Promise<BackupPayload> {
       bodyMeasurements,
       weightHistory,
       workoutSchedules,
+      customWorkouts,
       exerciseRecords,
+      machineLogs,
       completedWorkouts,
       chinUpProgress,
       pushUpProgress,
@@ -505,9 +525,11 @@ export async function restoreFromBackup(
     importedCount += payload.data.workoutSchedules.length;
   }
 
+  await mergeArray('customWorkouts', payload.data.customWorkouts);
   await mergeArray('bodyMeasurements', payload.data.bodyMeasurements, (m) => `${m.date}-${m.weightKg}`);
   await mergeArray('weightHistory', payload.data.weightHistory, (w) => `${w.date}-${w.weightKg}`);
   await mergeArray('exerciseRecords', payload.data.exerciseRecords, (r) => `${r.date}-${r.exerciseId}-${r.setsCompleted}`);
+  await mergeArray('machineLogs', payload.data.machineLogs, (m) => `${m.date}-${m.machineId}-${m.weightKg}-${m.sets}`);
   await mergeArray('completedWorkouts', payload.data.completedWorkouts, (w) => `${w.date}-${w.title}-${w.durationSeconds}`);
   await mergeArray('chinUpProgress', payload.data.chinUpProgress, (c) => `${c.date}-${c.stageIndex}-${c.totalRepsOrSeconds}`);
   await mergeArray('pushUpProgress', payload.data.pushUpProgress, (p) => `${p.date}-${p.stageIndex}-${p.totalReps}`);

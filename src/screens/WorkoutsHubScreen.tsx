@@ -1,54 +1,88 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
+  ArrowDownCircle,
   ArrowLeft,
+  ArrowUpCircle,
   Calendar,
   Check,
   ChevronRight,
   Clock,
   Dumbbell,
+  Filter,
+  Layers,
   Play,
   Plus,
   RefreshCw,
   Search,
+  ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  Wind,
 } from 'lucide-react';
 import { ExerciseDiagram } from '../components/ExerciseDiagram';
 import { useFitness } from '../context/FitnessContext';
-import { EXERCISES, getExerciseById } from '../data/exercises';
+import {
+  ALL_DIFFICULTIES,
+  ALL_ENVIRONMENT_FILTERS,
+  ALL_EQUIPMENT_FILTERS,
+  ALL_GOAL_FILTERS,
+  EXERCISES,
+  filterExercises,
+  getExerciseById,
+} from '../data/exercises';
+import { getMachineByExerciseId, GYM_MACHINES } from '../data/gymMachines';
+import { MAJOR_MUSCLE_GROUPS, MUSCLE_TAXONOMY } from '../data/muscleTaxonomy';
 import { DAYS_OF_WEEK, WORKOUT_PROGRAMS } from '../data/programs';
 import { getTodayDayOfWeek } from '../db/database';
 import {
+  AppScreen,
   DayOfWeek,
-  ExerciseCategory,
+  EnvironmentTag,
+  EquipmentFilterTag,
+  Exercise,
+  GoalFilterTag,
+  MajorMuscleCategory,
+  MuscleId,
   ScheduledExercise,
   WorkoutDaySchedule,
 } from '../types/fitness';
+import { formatDistance, formatWeight } from '../utils/fitnessMath';
 
 const MUSCLE_OPTIONS = [
   'Chest',
   'Back',
   'Shoulders',
-  'Biceps',
-  'Triceps',
+  'Arms',
   'Legs',
-  'Core',
+  'Core & Abs',
+  'Neck',
   'Full Body',
   'Cardio',
-  'Flexibility',
+  'Mobility',
 ];
 
 export const WorkoutsCalendarScreen: React.FC = () => {
-  const { schedules, settings, updateDaySchedule, setScreen } = useFitness();
+  const {
+    schedules,
+    customWorkouts,
+    settings,
+    updateDaySchedule,
+    deleteCustomWorkout,
+    setScreen,
+  } = useFitness();
   const todayDay = getTodayDayOfWeek();
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>(todayDay);
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [assigningCustomId, setAssigningCustomId] = useState<string | null>(null);
 
   const [customTitle, setCustomTitle] = useState('');
   const [customDuration, setCustomDuration] = useState('35');
-  const [customDifficulty, setCustomDifficulty] = useState<'Beginner' | 'Intermediate' | 'Advanced'>(
-    'Intermediate'
-  );
+  const [customDifficulty, setCustomDifficulty] = useState<
+    'Beginner' | 'Intermediate' | 'Advanced'
+  >('Intermediate');
   const [customMuscles, setCustomMuscles] = useState<string[]>(['Full Body']);
   const [customRecovery, setCustomRecovery] = useState(false);
 
@@ -100,42 +134,90 @@ export const WorkoutsCalendarScreen: React.FC = () => {
     });
   };
 
+  const handleAssignCustomToDay = async (customId: string, day: DayOfWeek) => {
+    const custom = customWorkouts.find((c) => c.id === customId);
+    const targetDay = schedules.find((s) => s.dayOfWeek === day);
+    if (!custom || !targetDay) return;
+
+    await updateDaySchedule({
+      ...targetDay,
+      title: custom.title,
+      muscleGroups: custom.muscleGroups,
+      durationMinutes: custom.durationMinutes,
+      difficulty: custom.difficulty,
+      isRecoveryDay: false,
+      exercises: custom.exercises.map((ex) => ({
+        ...ex,
+        instanceId: `${ex.exerciseId}-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`,
+      })),
+      updatedAt: new Date().toISOString(),
+    });
+    setAssigningCustomId(null);
+    setSelectedDay(day);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Weekly Planner · {activeProgram ? activeProgram.name : 'Custom Schedule'}
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-[#101828] dark:text-white">
-            Workouts & Programs
-          </h1>
-        </div>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Weekly Planner · {activeProgram ? activeProgram.name : 'Custom Schedule'}
+            </p>
+            <h1 className="mt-1 font-display text-3xl font-bold text-[#101828] dark:text-white">
+              Workouts & Library
+            </h1>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setScreen({ type: 'workout_programs' })}
-            className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-          >
-            Programs
-          </button>
-          <button
-            type="button"
-            onClick={() => setScreen({ type: 'exercise_library' })}
-            className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-          >
-            Exercise Library
-          </button>
-          <button
-            type="button"
-            onClick={() => setScreen({ type: 'ai_generator' })}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[#1769FF] text-xs font-semibold text-white flex items-center gap-1.5 hover:bg-[#1255D6] transition whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Plan</span>
-          </button>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'smart_builder', dayOfWeek: selectedDay })}
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#1769FF] text-xs font-semibold text-white flex items-center gap-1.5 hover:bg-[#1255D6] transition whitespace-nowrap shrink-0"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Smart Builder</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'plan_generator' })}
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#101828] dark:bg-white text-xs font-semibold text-white dark:text-[#101828] flex items-center gap-1.5 hover:opacity-90 transition whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Plan Generator</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'machine_hub' })}
+              className="min-h-[44px] px-3.5 rounded-xl border border-[#1769FF]/40 bg-white dark:bg-slate-900 text-xs font-semibold text-[#1769FF] hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap shrink-0"
+            >
+              Gym Machines ({GYM_MACHINES.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'exercise_library' })}
+              className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap shrink-0"
+            >
+              Exercise Library ({EXERCISES.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'muscle_coverage' })}
+              className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap shrink-0"
+            >
+              Muscle Map
+            </button>
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'workout_programs' })}
+              className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap shrink-0"
+            >
+              Programs
+            </button>
+          </div>
         </div>
       </div>
 
@@ -156,11 +238,9 @@ export const WorkoutsCalendarScreen: React.FC = () => {
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-[#1769FF]/50'
               }`}
             >
-              <span className="text-[11px] font-semibold">
-                {day.slice(0, 3)}
-              </span>
+              <span className="text-[11px] font-semibold">{day.slice(0, 3)}</span>
               <span
-                className={`mt-1 text-[10px] ${
+                className={`mt-1 text-[10px] font-mono-num ${
                   isSelected
                     ? 'text-blue-100'
                     : isToday
@@ -188,7 +268,8 @@ export const WorkoutsCalendarScreen: React.FC = () => {
                 {selectedSchedule.title}
               </h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {selectedSchedule.muscleGroups.join(', ')} · {selectedSchedule.durationMinutes} min ·{' '}
+                {selectedSchedule.muscleGroups.join(', ')} · {selectedSchedule.durationMinutes} min
+                {' · '}
                 {selectedSchedule.difficulty}
               </p>
             </div>
@@ -221,7 +302,7 @@ export const WorkoutsCalendarScreen: React.FC = () => {
                 className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center gap-1 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Custom</span>
+                <span>Quick Custom</span>
               </button>
               {!selectedSchedule.isRecoveryDay && (
                 <button
@@ -241,20 +322,34 @@ export const WorkoutsCalendarScreen: React.FC = () => {
             <div className="mt-6 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-6 text-center">
               <Calendar className="w-8 h-8 text-[#16A34A] mx-auto" />
               <h3 className="mt-3 font-semibold text-sm text-[#101828] dark:text-white">
-                {selectedSchedule.isRecoveryDay ? 'Scheduled Recovery Day' : 'No Exercises Scheduled'}
+                {selectedSchedule.isRecoveryDay
+                  ? 'Scheduled Recovery Day'
+                  : 'No Exercises Scheduled'}
               </h3>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Rest days support muscle repair. You can still add mobility work or build a custom session.
+                Rest days support muscle repair. You can add mobility work or build a smart
+                session for {selectedSchedule.dayOfWeek}.
               </p>
-              <button
-                type="button"
-                onClick={() =>
-                  setScreen({ type: 'workout_detail', dayOfWeek: selectedSchedule.dayOfWeek })
-                }
-                className="mt-4 min-h-[44px] px-4 rounded-xl bg-[#101828] dark:bg-white text-white dark:text-[#101828] text-xs font-semibold"
-              >
-                Configure {selectedSchedule.dayOfWeek}
-              </button>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setScreen({ type: 'smart_builder', dayOfWeek: selectedSchedule.dayOfWeek })
+                  }
+                  className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+                >
+                  Build Smart Workout
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setScreen({ type: 'workout_detail', dayOfWeek: selectedSchedule.dayOfWeek })
+                  }
+                  className="min-h-[44px] px-4 rounded-xl bg-[#101828] dark:bg-white text-white dark:text-[#101828] text-xs font-semibold"
+                >
+                  Configure Manually
+                </button>
+              </div>
             </div>
           ) : (
             <div className="mt-5 divide-y divide-slate-100 dark:divide-slate-800">
@@ -282,8 +377,9 @@ export const WorkoutsCalendarScreen: React.FC = () => {
                         <div className="font-semibold text-sm text-[#101828] dark:text-white truncate">
                           {ex.name}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {ex.category} · {item.sets} sets × {item.reps} · {item.restSeconds}s rest
+                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate font-mono-num">
+                          {ex.majorGroup} · {ex.subGroup} · {item.sets} sets × {item.reps} ·{' '}
+                          {item.restSeconds}s rest
                         </div>
                       </div>
                     </div>
@@ -295,6 +391,116 @@ export const WorkoutsCalendarScreen: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Saved Custom Workouts Library */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#101828] dark:text-white">
+              Saved Custom Workouts ({customWorkouts.length})
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Reusable routines built with the Smart Workout Builder.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'smart_builder', dayOfWeek: selectedDay })}
+            className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-[#1769FF] flex items-center gap-1 whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Custom Routine</span>
+          </button>
+        </div>
+
+        {customWorkouts.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              No saved custom templates yet. Create a muscle-targeted workout in seconds using
+              your available equipment.
+            </p>
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'smart_builder', dayOfWeek: selectedDay })}
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#1769FF] text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+            >
+              Open Smart Builder
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {customWorkouts.map((cw) => (
+              <div
+                key={cw.id}
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-medium text-[#1769FF]">
+                        {cw.difficulty} · {cw.durationMinutes} min · {cw.exercises.length} exercises
+                      </p>
+                      <h4 className="mt-0.5 font-semibold text-base text-[#101828] dark:text-white">
+                        {cw.title}
+                      </h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteCustomWorkout(cw.id)}
+                      aria-label={`Delete ${cw.title}`}
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {cw.muscleGroups.join(' · ')}
+                  </p>
+                </div>
+
+                {assigningCustomId === cw.id ? (
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <span className="text-[11px] font-semibold text-slate-500 block">
+                      Assign to which weekday?
+                    </span>
+                    <div className="grid grid-cols-7 gap-1">
+                      {DAYS_OF_WEEK.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => handleAssignCustomToDay(cw.id, d)}
+                          className="min-h-[34px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-[#1769FF] hover:text-white text-[11px] font-semibold"
+                        >
+                          {d.slice(0, 3)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setAssigningCustomId(cw.id)}
+                      className="flex-1 min-h-[40px] rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+                    >
+                      Assign to Day
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setScreen({ type: 'smart_builder', editCustomId: cw.id })
+                      }
+                      className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Full Week Overview */}
       <div>
@@ -549,19 +755,28 @@ export const WorkoutProgramsScreen: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="font-semibold text-sm text-[#101828] dark:text-white">
-            Want a plan built around your exact equipment & logged history?
+            Want a split generated specifically for your equipment & goal?
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Use the AI Workout Generator to assemble a custom Monday–Sunday split.
+            Choose from 11 goal-matched archetypes in the adaptive Workout Plan Generator.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setScreen({ type: 'ai_generator' })}
-          className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold whitespace-nowrap"
-        >
-          Open AI Generator
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'plan_generator' })}
+            className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold whitespace-nowrap"
+          >
+            Open Plan Generator
+          </button>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'ai_generator' })}
+            className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold whitespace-nowrap"
+          >
+            AI Coach Generator
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -753,23 +968,33 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
       {/* Scheduled Exercises */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-[#101828] dark:text-white">
             Exercises ({dayData.exercises.length})
           </h2>
-          <button
-            type="button"
-            onClick={() => setScreen({ type: 'exercise_library', selectForDay: dayOfWeek })}
-            className="min-h-[44px] px-4 rounded-xl bg-[#101828] dark:bg-white text-white dark:text-[#101828] text-xs font-semibold flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Exercise</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'smart_builder', dayOfWeek })}
+              className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-[#1769FF]"
+            >
+              Auto-Fill with Smart Builder
+            </button>
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'exercise_library', selectForDay: dayOfWeek })}
+              className="min-h-[44px] px-4 rounded-xl bg-[#101828] dark:bg-white text-white dark:text-[#101828] text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Exercise</span>
+            </button>
+          </div>
         </div>
 
         {dayData.exercises.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
-            No exercises on this day. Tap &ldquo;Add Exercise&rdquo; to select from the Exercise Library.
+            No exercises on this day. Tap &ldquo;Add Exercise&rdquo; to browse all {EXERCISES.length}{' '}
+            exercises or use Smart Builder.
           </div>
         ) : (
           dayData.exercises.map((item) => {
@@ -796,7 +1021,7 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
                       {ex.name}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {ex.category} · {ex.targetMuscles.slice(0, 2).join(', ')}
+                      {ex.majorGroup} · {ex.subGroup} · {ex.primaryMuscle}
                     </p>
                   </button>
 
@@ -883,24 +1108,58 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 export const ExerciseLibraryScreen: React.FC<{
   selectForDay?: DayOfWeek;
   replaceInstanceId?: string;
-}> = ({ selectForDay, replaceInstanceId }) => {
+  initialGroup?: MajorMuscleCategory;
+}> = ({ selectForDay, replaceInstanceId, initialGroup }) => {
   const { schedules, updateDaySchedule, setScreen, navigateTab } = useFitness();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<'All' | ExerciseCategory>('All');
+  const [majorGroup, setMajorGroup] = useState<'All' | MajorMuscleCategory>(
+    initialGroup || 'All'
+  );
+  const [muscleId, setMuscleId] = useState<'All' | MuscleId>('All');
+  const [environment, setEnvironment] = useState<'All' | EnvironmentTag>('All');
+  const [equipment, setEquipment] = useState<'All' | EquipmentFilterTag>('All');
+  const [difficulty, setDifficulty] = useState<'All' | Exercise['difficulty']>('All');
+  const [goal, setGoal] = useState<'All' | GoalFilterTag>('All');
+  const [showFiltersPanel, setShowFiltersPanel] = useState(false);
+
+  const subMusclesForGroup = useMemo(() => {
+    if (majorGroup === 'All') return MUSCLE_TAXONOMY;
+    return MUSCLE_TAXONOMY.filter((m) => m.majorGroup === majorGroup);
+  }, [majorGroup]);
+
+  const activeFilterCount =
+    (muscleId !== 'All' ? 1 : 0) +
+    (environment !== 'All' ? 1 : 0) +
+    (equipment !== 'All' ? 1 : 0) +
+    (difficulty !== 'All' ? 1 : 0) +
+    (goal !== 'All' ? 1 : 0);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return EXERCISES.filter((ex) => {
-      if (category !== 'All' && ex.category !== category) return false;
-      if (!q) return true;
-      return (
-        ex.name.toLowerCase().includes(q) ||
-        ex.subGroup.toLowerCase().includes(q) ||
-        ex.targetMuscles.some((m) => m.toLowerCase().includes(q)) ||
-        ex.equipment.toLowerCase().includes(q)
-      );
+    return filterExercises({
+      query,
+      majorGroup,
+      muscleId,
+      environment,
+      equipment,
+      difficulty,
+      goal,
     });
-  }, [query, category]);
+  }, [query, majorGroup, muscleId, environment, equipment, difficulty, goal]);
+
+  const handleGroupChange = (group: 'All' | MajorMuscleCategory) => {
+    setMajorGroup(group);
+    setMuscleId('All');
+  };
+
+  const resetAllFilters = () => {
+    setQuery('');
+    setMajorGroup('All');
+    setMuscleId('All');
+    setEnvironment('All');
+    setEquipment('All');
+    setDifficulty('All');
+    setGoal('All');
+  };
 
   const handleSelectExerciseForWorkout = async (exerciseId: string) => {
     if (!selectForDay) return;
@@ -933,125 +1192,327 @@ export const ExerciseLibraryScreen: React.FC<{
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() =>
+              selectForDay
+                ? setScreen({ type: 'workout_detail', dayOfWeek: selectForDay })
+                : navigateTab('workouts')
+            }
+            aria-label="Back"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <p className="text-xs text-[#1769FF] font-semibold truncate">
+              {selectForDay
+                ? replaceInstanceId
+                  ? `Replace exercise in ${selectForDay}`
+                  : `Add exercise to ${selectForDay}`
+                : `${EXERCISES.length} Complete Muscle-Group Exercises`}
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#101828] dark:text-white">
+              Exercise Library
+            </h1>
+          </div>
+        </div>
+
         <button
           type="button"
-          onClick={() =>
-            selectForDay
-              ? setScreen({ type: 'workout_detail', dayOfWeek: selectForDay })
-              : navigateTab('workouts')
-          }
-          aria-label="Back"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          onClick={() => setScreen({ type: 'muscle_coverage' })}
+          className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0"
         >
-          <ArrowLeft className="w-5 h-5" />
+          Muscle Map
         </button>
-        <div>
-          <p className="text-xs text-[#1769FF] font-semibold">
-            {selectForDay
-              ? replaceInstanceId
-                ? `Replace exercise in ${selectForDay}`
-                : `Add exercise to ${selectForDay}`
-              : `${EXERCISES.length} Verified Exercises`}
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#101828] dark:text-white">
-            Exercise Library
-          </h1>
-        </div>
       </div>
 
-      {/* Search & Category Filter */}
+      {/* Search & Filter Toggle */}
       <div className="space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by exercise, muscle, or equipment..."
-            className="w-full min-h-[46px] pl-10 pr-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1769FF]"
-          />
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search exercise, target muscle, or equipment..."
+              className="w-full min-h-[46px] pl-10 pr-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1769FF]"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFiltersPanel((prev) => !prev)}
+            className={`min-h-[46px] px-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+              showFiltersPanel || activeFilterCount > 0
+                ? 'bg-[#1769FF] text-white border-[#1769FF]'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <Filter className="w-4 h-4" />
+            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+          </button>
         </div>
 
+        {/* Major Muscle Category Tabs (All + 9 Categories A-I) */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-          {(['All', 'Calisthenics', 'Strength', 'Cardio', 'Flexibility'] as const).map((cat) => (
+          {(['All', ...MAJOR_MUSCLE_GROUPS] as const).map((grp) => (
             <button
-              key={cat}
+              key={grp}
               type="button"
-              onClick={() => setCategory(cat)}
-              className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-                category === cat
+              onClick={() => handleGroupChange(grp)}
+              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+                majorGroup === grp
                   ? 'bg-[#1769FF] text-white'
                   : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
               }`}
             >
-              {cat}
+              {grp}
             </button>
           ))}
+        </div>
+
+        {/* Sub-Muscle Quick Strip when a Major Group is selected */}
+        {majorGroup !== 'All' && subMusclesForGroup.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            <button
+              type="button"
+              onClick={() => setMuscleId('All')}
+              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border ${
+                muscleId === 'All'
+                  ? 'bg-[#101828] dark:bg-white text-white dark:text-[#101828] border-transparent'
+                  : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              All {majorGroup}
+            </button>
+            {subMusclesForGroup.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setMuscleId(sub.id)}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border ${
+                  muscleId === sub.id
+                    ? 'bg-[#101828] dark:bg-white text-white dark:text-[#101828] border-transparent'
+                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {sub.name.split(' (')[0]}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Expanded Multi-Attribute Filters */}
+        {showFiltersPanel && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Specific Muscle
+                </span>
+                <select
+                  value={muscleId}
+                  onChange={(e) => setMuscleId(e.target.value as 'All' | MuscleId)}
+                  className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-medium"
+                >
+                  <option value="All">All Muscles (33)</option>
+                  {subMusclesForGroup.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Training Environment
+                </span>
+                <select
+                  value={environment}
+                  onChange={(e) => setEnvironment(e.target.value as 'All' | EnvironmentTag)}
+                  className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-medium"
+                >
+                  <option value="All">Home & Gym (All)</option>
+                  {ALL_ENVIRONMENT_FILTERS.map((env) => (
+                    <option key={env} value={env}>
+                      {env}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Equipment
+                </span>
+                <select
+                  value={equipment}
+                  onChange={(e) => setEquipment(e.target.value as 'All' | EquipmentFilterTag)}
+                  className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-medium"
+                >
+                  <option value="All">All Equipment</option>
+                  {ALL_EQUIPMENT_FILTERS.map((eq) => (
+                    <option key={eq} value={eq}>
+                      {eq}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Training Goal
+                </span>
+                <select
+                  value={goal}
+                  onChange={(e) => setGoal(e.target.value as 'All' | GoalFilterTag)}
+                  className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-medium"
+                >
+                  <option value="All">All Goals</option>
+                  {ALL_GOAL_FILTERS.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                  Difficulty:
+                </span>
+                {(['All', ...ALL_DIFFICULTIES] as const).map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setDifficulty(lvl)}
+                    className={`min-h-[34px] px-3 rounded-lg text-xs font-medium border ${
+                      difficulty === lvl
+                        ? 'bg-[#1769FF] text-white border-[#1769FF]'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="min-h-[34px] px-3 rounded-lg text-xs font-semibold text-[#1769FF] hover:underline"
+              >
+                Reset All
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Active Count */}
+        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
+          <span className="font-mono-num">
+            Showing {filtered.length} of {EXERCISES.length} exercises
+          </span>
+          {(query || majorGroup !== 'All' || activeFilterCount > 0) && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="font-semibold text-[#1769FF] hover:underline"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
       {/* Exercise Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {filtered.map((ex) => (
-          <div
-            key={ex.id}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-4"
+      {filtered.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
+          <p className="font-semibold text-sm text-[#101828] dark:text-white">
+            No exercises match your current filter combination.
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Try clearing the equipment or goal filter to expand matching movements.
+          </p>
+          <button
+            type="button"
+            onClick={resetAllFilters}
+            className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
           >
-            <ExerciseDiagram diagramType={ex.diagramType} compact />
-            <div className="flex-1 min-w-0">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {ex.category} · {ex.difficulty}
-              </div>
-              <h3 className="font-semibold text-base text-[#101828] dark:text-white truncate">
-                {ex.name}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                {ex.targetMuscles.slice(0, 2).join(', ')} · {ex.equipment}
-              </p>
+            Reset Filters
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {filtered.map((ex) => (
+            <div
+              key={ex.id}
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-4"
+            >
+              <ExerciseDiagram diagramType={ex.diagramType} compact />
+              <div className="flex-1 min-w-0">
+                <div className="text-[11px] font-medium text-[#1769FF] truncate">
+                  {ex.majorGroup} · {ex.subGroup} · {ex.difficulty}
+                </div>
+                <h3 className="font-semibold text-base text-[#101828] dark:text-white truncate">
+                  {ex.name}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  {ex.primaryMuscle} · {ex.equipment}
+                </p>
 
-              <div className="mt-2.5 flex items-center gap-2">
-                {selectForDay ? (
+                <div className="mt-2.5 flex items-center gap-2">
+                  {selectForDay ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectExerciseForWorkout(ex.id)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+                    >
+                      {replaceInstanceId ? 'Select Replacement' : 'Add to Workout'}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => handleSelectExerciseForWorkout(ex.id)}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+                    onClick={() =>
+                      setScreen({
+                        type: 'exercise_detail',
+                        exerciseId: ex.id,
+                        fromScreen: {
+                          type: 'exercise_library',
+                          selectForDay,
+                          replaceInstanceId,
+                          initialGroup: majorGroup === 'All' ? undefined : majorGroup,
+                        },
+                      })
+                    }
+                    className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#1769FF]"
                   >
-                    {replaceInstanceId ? 'Select Replacement' : 'Add to Workout'}
+                    Full Guide
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setScreen({
-                      type: 'exercise_detail',
-                      exerciseId: ex.id,
-                      fromScreen: {
-                        type: 'exercise_library',
-                        selectForDay,
-                        replaceInstanceId,
-                      },
-                    })
-                  }
-                  className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                >
-                  Guide
-                </button>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
 
 export const ExerciseDetailScreen: React.FC<{
   exerciseId: string;
-  fromScreen?: import('../types/fitness').AppScreen;
+  fromScreen?: AppScreen;
 }> = ({ exerciseId, fromScreen }) => {
-  const { exerciseRecords, setScreen } = useFitness();
+  const { exerciseRecords, schedules, settings, updateDaySchedule, setScreen } = useFitness();
   const exercise = getExerciseById(exerciseId);
+  const [addedToDay, setAddedToDay] = useState<DayOfWeek | null>(null);
+  const [showDayPicker, setShowDayPicker] = useState(false);
 
   if (!exercise) {
     return (
@@ -1061,61 +1522,209 @@ export const ExerciseDetailScreen: React.FC<{
     );
   }
 
+  const easierEx = exercise.easierExerciseId ? getExerciseById(exercise.easierExerciseId) : undefined;
+  const harderEx = exercise.harderExerciseId ? getExerciseById(exercise.harderExerciseId) : undefined;
+
   const history = exerciseRecords
     .filter((r) => r.exerciseId === exercise.id)
     .sort((a, b) => (a.date > b.date ? -1 : 1));
 
+  const handleAddToScheduleDay = async (day: DayOfWeek) => {
+    const targetDay = schedules.find((s) => s.dayOfWeek === day);
+    if (!targetDay) return;
+    const newItem: ScheduledExercise = {
+      instanceId: `${exercise.id}-${Date.now().toString(36)}`,
+      exerciseId: exercise.id,
+      sets: exercise.defaultSets,
+      reps: exercise.defaultReps,
+      restSeconds: exercise.defaultRestSeconds,
+    };
+    await updateDaySchedule({
+      ...targetDay,
+      isRecoveryDay: false,
+      exercises: [...targetDay.exercises, newItem],
+      updatedAt: new Date().toISOString(),
+    });
+    setAddedToDay(day);
+    setShowDayPicker(false);
+    setTimeout(() => setAddedToDay(null), 2500);
+  };
+
+  const linkedMachine = getMachineByExerciseId(exercise.id);
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setScreen(fromScreen || { type: 'exercise_library' })}
-          aria-label="Back"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div>
-          <p className="text-xs font-medium text-[#1769FF]">
-            {exercise.category} · {exercise.subGroup}
-          </p>
-          <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
-            {exercise.name}
-          </h1>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setScreen(fromScreen || { type: 'exercise_library' })}
+            aria-label="Back"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs font-medium text-[#1769FF]">
+              {exercise.majorGroup} · {exercise.subGroup} · {exercise.category}
+            </p>
+            <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
+              {exercise.name}
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {linkedMachine && (
+            <button
+              type="button"
+              onClick={() =>
+                setScreen({
+                  type: 'machine_detail',
+                  machineId: linkedMachine.machineId,
+                  fromScreen: { type: 'exercise_detail', exerciseId: exercise.id, fromScreen },
+                })
+              }
+              className="min-h-[44px] px-4 rounded-xl border border-[#1769FF]/50 text-[#1769FF] text-xs font-semibold whitespace-nowrap"
+            >
+              Machine Setup & Log
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDayPicker((prev) => !prev)}
+            className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{addedToDay ? `Added to ${addedToDay}` : 'Add to Workout Day'}</span>
+          </button>
         </div>
       </div>
 
+      {showDayPicker && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Select a day to add {exercise.name}:
+          </p>
+          <div className="grid grid-cols-7 gap-1.5">
+            {DAYS_OF_WEEK.map((day) => (
+              <button
+                key={day}
+                type="button"
+                onClick={() => handleAddToScheduleDay(day)}
+                className="min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-[#1769FF] hover:text-white text-xs font-semibold transition"
+              >
+                {day.slice(0, 3)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Visual Movement Diagram */}
       <ExerciseDiagram diagramType={exercise.diagramType} />
 
-      {/* Specs Grid */}
+      {/* Quick Specs Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Difficulty</div>
-          <div className="mt-1 font-semibold text-sm">{exercise.difficulty}</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Difficulty Level</div>
+          <div className="mt-1 font-semibold text-sm text-[#101828] dark:text-white">
+            {exercise.difficulty}
+          </div>
         </div>
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Equipment</div>
-          <div className="mt-1 font-semibold text-sm">{exercise.equipment}</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Equipment Required</div>
+          <div className="mt-1 font-semibold text-sm text-[#101828] dark:text-white">
+            {exercise.equipment}
+          </div>
         </div>
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Target Volume</div>
-          <div className="mt-1 font-semibold text-sm tabular-nums">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            Recommended Sets & Reps
+          </div>
+          <div className="mt-1 font-semibold text-sm font-mono-num text-[#101828] dark:text-white">
             {exercise.defaultSets} × {exercise.defaultReps}
           </div>
         </div>
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Rest Duration</div>
-          <div className="mt-1 font-semibold text-sm tabular-nums">
-            {exercise.defaultRestSeconds}s
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">Rest Time</div>
+          <div className="mt-1 font-semibold text-sm font-mono-num text-[#101828] dark:text-white">
+            {exercise.defaultRestSeconds > 0 ? `${exercise.defaultRestSeconds}s` : 'Minimal / As Needed'}
           </div>
         </div>
       </div>
 
-      {/* Target Muscles & Instructions */}
+      {/* Muscles & Classification */}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#1769FF]">
+            <Activity className="w-4 h-4" />
+            <span>Target Muscle & Primary Focus</span>
+          </div>
+          <p className="font-semibold text-sm text-[#101828] dark:text-white">
+            {exercise.primaryMuscle}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Primary Targets: {exercise.targetMuscles.join(' · ')}
+          </p>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <Layers className="w-4 h-4" />
+            <span>Secondary Muscles & Context</span>
+          </div>
+          <p className="font-semibold text-sm text-[#101828] dark:text-white">
+            {exercise.secondaryMuscles.length > 0
+              ? exercise.secondaryMuscles.join(' · ')
+              : 'Single-joint / isolated recruitment'}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Environment: {exercise.environmentTags.join(' · ')} · Goals:{' '}
+            {exercise.goalTags.join(' · ')}
+          </p>
+        </div>
+      </div>
+
+      {/* Neck Safety Callout when relevant */}
+      {exercise.majorGroup === 'Neck' && (
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-4 flex items-start gap-3">
+          <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+            <span className="font-semibold block">Cervical Spine Safety Notice</span>
+            Beginners must strictly use gentle, controlled isometric hand resistance and avoid
+            heavy external neck loading, neck harnesses, or sudden ballistic movement.
+          </div>
+        </div>
+      )}
+
+      {/* Starting Position & Breathing Technique */}
+      <div className="grid md:grid-cols-2 gap-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+          <h2 className="font-semibold text-base text-[#101828] dark:text-white">
+            Starting Position
+          </h2>
+          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            {exercise.startingPosition}
+          </p>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+          <h2 className="font-semibold text-base text-[#101828] dark:text-white flex items-center gap-2">
+            <Wind className="w-4 h-4 text-[#1769FF]" />
+            <span>Correct Breathing Technique</span>
+          </h2>
+          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            {exercise.breathingTechnique}
+          </p>
+        </div>
+      </div>
+
+      {/* Step-by-Step Instructions, Mistakes & Safety */}
       <div className="grid md:grid-cols-2 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-          <h2 className="font-semibold text-base flex items-center gap-2">
+          <h2 className="font-semibold text-base flex items-center gap-2 text-[#101828] dark:text-white">
             <Dumbbell className="w-4 h-4 text-[#1769FF]" />
             <span>Step-by-Step Instructions</span>
           </h2>
@@ -1129,15 +1738,13 @@ export const ExerciseDetailScreen: React.FC<{
               </li>
             ))}
           </ol>
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-            Target Muscles: {exercise.targetMuscles.join(' · ')}
-          </div>
         </div>
 
         <div className="space-y-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-            <h2 className="font-semibold text-base text-[#101828] dark:text-white">
-              Common Mistakes
+            <h2 className="font-semibold text-base text-[#101828] dark:text-white flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              <span>Common Mistakes</span>
             </h2>
             <ul className="mt-2.5 space-y-2 text-sm text-slate-600 dark:text-slate-300 list-disc pl-5">
               {exercise.commonMistakes.map((m, i) => (
@@ -1147,8 +1754,9 @@ export const ExerciseDetailScreen: React.FC<{
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-            <h2 className="font-semibold text-base text-[#101828] dark:text-white">
-              Safety Instructions
+            <h2 className="font-semibold text-base text-[#101828] dark:text-white flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-[#16A34A]" />
+              <span>Safety Precautions</span>
             </h2>
             <ul className="mt-2.5 space-y-2 text-sm text-slate-600 dark:text-slate-300 list-disc pl-5">
               {exercise.safetyInstructions.map((s, i) => (
@@ -1159,28 +1767,106 @@ export const ExerciseDetailScreen: React.FC<{
         </div>
       </div>
 
+      {/* Easier & Harder Variations */}
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#16A34A]">
+              <ArrowDownCircle className="w-4 h-4" />
+              <span>Easier Variation (Regression)</span>
+            </div>
+            <p className="mt-2 text-sm font-medium text-[#101828] dark:text-white">
+              {exercise.easierVariation}
+            </p>
+          </div>
+          {easierEx && (
+            <button
+              type="button"
+              onClick={() =>
+                setScreen({
+                  type: 'exercise_detail',
+                  exerciseId: easierEx.id,
+                  fromScreen,
+                })
+              }
+              className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#1769FF] self-start"
+            >
+              View {easierEx.name} Guide
+            </button>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#1769FF]">
+              <ArrowUpCircle className="w-4 h-4" />
+              <span>Harder Variation (Progression)</span>
+            </div>
+            <p className="mt-2 text-sm font-medium text-[#101828] dark:text-white">
+              {exercise.harderVariation}
+            </p>
+          </div>
+          {harderEx && (
+            <button
+              type="button"
+              onClick={() =>
+                setScreen({
+                  type: 'exercise_detail',
+                  exerciseId: harderEx.id,
+                  fromScreen,
+                })
+              }
+              className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#1769FF] self-start"
+            >
+              View {harderEx.name} Guide
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Logged Exercise History */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-base">Your Logged Records</h2>
+          <h2 className="font-semibold text-base text-[#101828] dark:text-white">
+            Your Logged Records
+          </h2>
           <Clock className="w-4 h-4 text-slate-400" />
         </div>
         {history.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            No completed records for this exercise yet. Complete a workout containing it to log progress.
+            No completed records for this exercise yet. Complete a workout containing it to log
+            sets, weight, duration, and progress.
           </p>
         ) : (
           <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-            {history.slice(0, 6).map((rec) => (
-              <div key={rec.id} className="py-2.5 flex items-center justify-between text-sm">
-                <span className="text-slate-600 dark:text-slate-300">
-                  {new Date(rec.date).toLocaleDateString()}
-                </span>
-                <span className="font-mono-num font-semibold text-[#101828] dark:text-white">
-                  {rec.setsCompleted} sets × {rec.repsCompleted}
-                </span>
-              </div>
-            ))}
+            {history.slice(0, 8).map((rec) => {
+              const details: string[] = [`${rec.setsCompleted} sets × ${rec.repsCompleted}`];
+              if (rec.weightKg && rec.weightKg > 0) {
+                details.push(formatWeight(rec.weightKg, settings.weightUnit));
+              }
+              if (rec.durationSeconds && rec.durationSeconds > 0) {
+                details.push(`${Math.round(rec.durationSeconds)}s`);
+              }
+              if (rec.distanceKm && rec.distanceKm > 0) {
+                details.push(formatDistance(rec.distanceKm, settings.distanceUnit));
+              }
+              if (rec.status === 'skipped') {
+                details.push('Skipped');
+              }
+              return (
+                <div
+                  key={rec.id}
+                  className="py-2.5 flex items-center justify-between gap-3 text-sm"
+                >
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {new Date(rec.date).toLocaleDateString()}
+                  </span>
+                  <span className="font-mono-num font-semibold text-[#101828] dark:text-white text-right">
+                    {details.join(' · ')}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

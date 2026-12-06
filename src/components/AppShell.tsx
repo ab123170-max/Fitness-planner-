@@ -40,12 +40,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         screen.type === 'workout_detail' ||
         screen.type === 'exercise_library' ||
         screen.type === 'exercise_detail' ||
+        screen.type === 'machine_hub' ||
+        screen.type === 'machine_detail' ||
+        screen.type === 'smart_builder' ||
+        screen.type === 'plan_generator' ||
         screen.type === 'active_workout'
       ? 'workouts'
       : screen.type === 'weight_tracker' ||
         screen.type === 'measurements_tracker' ||
         screen.type === 'progress_photos' ||
-        screen.type === 'milestones'
+        screen.type === 'milestones' ||
+        screen.type === 'muscle_coverage'
       ? 'progress'
       : screen.type === 'ai_generator'
       ? 'coach'

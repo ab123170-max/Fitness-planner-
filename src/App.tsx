@@ -9,8 +9,12 @@ import {
   PlankTrainerScreen,
   PushUpTrainerScreen,
 } from './screens/CalisthenicsTrainers';
+import { GymMachinesHubScreen } from './screens/GymMachinesHubScreen';
 import { HomeScreen } from './screens/HomeScreen';
+import { MachineDetailScreen } from './screens/MachineDetailScreen';
+import { MuscleCoverageScreen } from './screens/MuscleCoverageScreen';
 import { OnboardingScreen, ProfileSetupScreen, SplashScreen } from './screens/OnboardingFlow';
+import { PlanGeneratorScreen } from './screens/PlanGeneratorScreen';
 import {
   ProfileScreen,
   RemindersScreen,
@@ -23,6 +27,8 @@ import {
   ProgressPhotosScreen,
   WeightTrackerScreen,
 } from './screens/ProgressHubScreen';
+import { SmartWorkoutBuilderScreen } from './screens/SmartWorkoutBuilderScreen';
+import { UnitConverterScreen } from './screens/UnitConverterScreen';
 import {
   ExerciseDetailScreen,
   ExerciseLibraryScreen,
@@ -30,7 +36,6 @@ import {
   WorkoutProgramsScreen,
   WorkoutsCalendarScreen,
 } from './screens/WorkoutsHubScreen';
-import { UnitConverterScreen } from './screens/UnitConverterScreen';
 
 const ScreenRouter: React.FC = () => {
   const { screen, profile } = useFitness();
@@ -70,6 +75,7 @@ const ScreenRouter: React.FC = () => {
           <ExerciseLibraryScreen
             selectForDay={screen.selectForDay}
             replaceInstanceId={screen.replaceInstanceId}
+            initialGroup={screen.initialGroup}
           />
         );
       case 'exercise_detail':
@@ -79,6 +85,32 @@ const ScreenRouter: React.FC = () => {
             fromScreen={screen.fromScreen}
           />
         );
+      case 'machine_hub':
+        return (
+          <GymMachinesHubScreen
+            initialSection={screen.initialSection}
+            initialCategory={screen.initialCategory}
+          />
+        );
+      case 'machine_detail':
+        return (
+          <MachineDetailScreen
+            machineId={screen.machineId}
+            fromScreen={screen.fromScreen}
+          />
+        );
+      case 'smart_builder':
+        return (
+          <SmartWorkoutBuilderScreen
+            dayOfWeek={screen.dayOfWeek}
+            editCustomId={screen.editCustomId}
+            initialMuscles={screen.initialMuscles}
+          />
+        );
+      case 'plan_generator':
+        return <PlanGeneratorScreen />;
+      case 'muscle_coverage':
+        return <MuscleCoverageScreen initialMuscleId={screen.initialMuscleId} />;
       case 'active_workout':
         return <ActiveWorkoutScreen dayOfWeek={screen.dayOfWeek} />;
       case 'rest_timer':

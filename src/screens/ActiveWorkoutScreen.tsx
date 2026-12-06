@@ -12,10 +12,24 @@ import { ExerciseDiagram } from '../components/ExerciseDiagram';
 import { useFitness } from '../context/FitnessContext';
 import { getExerciseById } from '../data/exercises';
 import { CompletedExerciseLog, DayOfWeek } from '../types/fitness';
-import { energyFromKcal, formatDuration } from '../utils/fitnessMath';
+import {
+  distanceToKm,
+  energyFromKcal,
+  formatDuration,
+  weightToKg,
+} from '../utils/fitnessMath';
+
+interface ExerciseSessionMetrics {
+  reps: string;
+  weightInput: string;
+  durationSecondsInput: string;
+  distanceInput: string;
+  restSecondsInput: number;
+}
 
 export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfWeek }) => {
-  const { schedules, profile, settings, logCompletedWorkout, navigateTab, setScreen } = useFitness();
+  const { schedules, profile, settings, logCompletedWorkout, navigateTab, setScreen } =
+    useFitness();
   const workoutDay = schedules.find((s) => s.dayOfWeek === dayOfWeek);
 
   const items = useMemo(() => {
@@ -34,6 +48,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   const [currentIdx, setCurrentIdx] = useState(0);
   const [completedSetsMap, setCompletedSetsMap] = useState<Record<string, number>>({});
   const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
+  const [metricsMap, setMetricsMap] = useState<Record<string, ExerciseSessionMetrics>>({});
 
   // Rest countdown overlay state
   const [restRemaining, setRestRemaining] = useState<number | null>(null);
@@ -86,7 +101,27 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
   const activeItem = items[currentIdx];
   const activeEx = activeItem.exercise!;
-  const completedSets = completedSetsMap[activeItem.scheduled.instanceId] ?? 0;
+  const activeInstId = activeItem.scheduled.instanceId;
+  const completedSets = completedSetsMap[activeInstId] ?? 0;
+  const isSkipped = skippedIds.has(activeInstId);
+
+  const currentMetrics: ExerciseSessionMetrics = metricsMap[activeInstId] || {
+    reps: activeItem.scheduled.reps,
+    weightInput: '',
+    durationSecondsInput: '',
+    distanceInput: '',
+    restSecondsInput: activeItem.scheduled.restSeconds,
+  };
+
+  const updateCurrentMetrics = (patch: Partial<ExerciseSessionMetrics>) => {
+    setMetricsMap((prev) => ({
+      ...prev,
+      [activeInstId]: {
+        ...currentMetrics,
+        ...patch,
+      },
+    }));
+  };
 
   const totalTargetSets = items.reduce((sum, it) => sum + it.scheduled.sets, 0);
   const totalCompletedSets = items.reduce(
@@ -97,17 +132,26 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   const handleCompleteSet = () => {
     if (!started) setStarted(true);
     setPaused(false);
-    const instId = activeItem.scheduled.instanceId;
-    const nextCount = Math.min(activeItem.scheduled.sets, completedSets + 1);
-    setCompletedSetsMap((prev) => ({ ...prev, [instId]: nextCount }));
+    // Unskip if user logs a set
+    if (skippedIds.has(activeInstId)) {
+      setSkippedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(activeInstId);
+        return next;
+      });
+    }
 
-    if (nextCount < activeItem.scheduled.sets && activeItem.scheduled.restSeconds > 0) {
-      setRestInitial(activeItem.scheduled.restSeconds);
-      setRestRemaining(activeItem.scheduled.restSeconds);
+    const nextCount = Math.min(activeItem.scheduled.sets, completedSets + 1);
+    setCompletedSetsMap((prev) => ({ ...prev, [activeInstId]: nextCount }));
+
+    const restDur = currentMetrics.restSecondsInput;
+    if (nextCount < activeItem.scheduled.sets && restDur > 0) {
+      setRestInitial(restDur);
+      setRestRemaining(restDur);
     } else if (nextCount >= activeItem.scheduled.sets && currentIdx < items.length - 1) {
-      if (activeItem.scheduled.restSeconds > 0) {
-        setRestInitial(activeItem.scheduled.restSeconds);
-        setRestRemaining(activeItem.scheduled.restSeconds);
+      if (restDur > 0) {
+        setRestInitial(restDur);
+        setRestRemaining(restDur);
       }
       setCurrentIdx((idx) => idx + 1);
     }
@@ -115,23 +159,59 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
   const handleSkipExercise = () => {
     if (!started) setStarted(true);
-    setSkippedIds((prev) => new Set(prev).add(activeItem.scheduled.instanceId));
+    setSkippedIds((prev) => new Set(prev).add(activeInstId));
     setRestRemaining(null);
     if (currentIdx < items.length - 1) {
       setCurrentIdx((idx) => idx + 1);
     }
   };
 
+  const handleToggleStatus = () => {
+    if (!started) setStarted(true);
+    if (isSkipped) {
+      setSkippedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(activeInstId);
+        return next;
+      });
+      if ((completedSetsMap[activeInstId] ?? 0) === 0) {
+        setCompletedSetsMap((prev) => ({
+          ...prev,
+          [activeInstId]: activeItem.scheduled.sets,
+        }));
+      }
+    } else {
+      setCompletedSetsMap((prev) => ({ ...prev, [activeInstId]: 0 }));
+      setSkippedIds((prev) => new Set(prev).add(activeInstId));
+    }
+  };
+
   const handleFinishWorkout = async () => {
     const logs: CompletedExerciseLog[] = items.map((it) => {
-      const doneSets = completedSetsMap[it.scheduled.instanceId] ?? 0;
+      const instId = it.scheduled.instanceId;
+      const doneSets = completedSetsMap[instId] ?? 0;
+      const m = metricsMap[instId];
+      const weightNum = m?.weightInput ? Number(m.weightInput) : 0;
+      const durationNum = m?.durationSecondsInput ? Number(m.durationSecondsInput) : 0;
+      const distanceNum = m?.distanceInput ? Number(m.distanceInput) : 0;
+
       return {
         exerciseId: it.exercise!.id,
         exerciseName: it.exercise!.name,
         targetSets: it.scheduled.sets,
         completedSets: doneSets,
-        reps: it.scheduled.reps,
-        skipped: skippedIds.has(it.scheduled.instanceId) && doneSets === 0,
+        reps: m?.reps?.trim() || it.scheduled.reps,
+        weightKg:
+          weightNum > 0
+            ? Number(weightToKg(weightNum, settings.weightUnit).toFixed(2))
+            : undefined,
+        durationSeconds: durationNum > 0 ? Math.round(durationNum) : undefined,
+        distanceKm:
+          distanceNum > 0
+            ? Number(distanceToKm(distanceNum, settings.distanceUnit).toFixed(3))
+            : undefined,
+        restSeconds: m?.restSecondsInput ?? it.scheduled.restSeconds,
+        skipped: skippedIds.has(instId) && doneSets === 0,
       };
     });
 
@@ -141,7 +221,10 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     const avgCalsPerMin =
       items.reduce((sum, it) => sum + (it.exercise?.caloriesPerMinute || 6), 0) / items.length;
     const weightFactor = profile?.weightKg ? profile.weightKg / 70 : 1;
-    const activeMinutes = Math.max(1, Math.round(elapsedSeconds / 60) || Math.round(totalCompletedSets * 1.5));
+    const activeMinutes = Math.max(
+      1,
+      Math.round(elapsedSeconds / 60) || Math.round(totalCompletedSets * 1.5)
+    );
     const caloriesBurned = Math.max(
       15,
       Math.round(avgCalsPerMin * activeMinutes * weightFactor * Math.max(0.4, completionPct / 100))
@@ -260,7 +343,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
             <div
               className="h-full bg-[#1769FF] transition-all duration-300"
-              style={{ width: `${Math.min(100, (restRemaining / Math.max(1, restInitial)) * 100)}%` }}
+              style={{
+                width: `${Math.min(100, (restRemaining / Math.max(1, restInitial)) * 100)}%`,
+              }}
             />
           </div>
 
@@ -294,7 +379,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-medium text-[#1769FF]">{activeEx.category}</p>
+            <p className="text-xs font-medium text-[#1769FF]">
+              {activeEx.majorGroup} · {activeEx.subGroup}
+            </p>
             <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
               {activeEx.name}
             </h1>
@@ -302,12 +389,40 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           <div className="flex items-center gap-4 text-sm">
             <div>
               <span className="text-xs text-slate-500 block">Sets Done</span>
-              <span className="font-mono-num font-bold text-lg">
-                {completedSets} / {activeItem.scheduled.sets}
-              </span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCompletedSetsMap((prev) => ({
+                      ...prev,
+                      [activeInstId]: Math.max(0, completedSets - 1),
+                    }))
+                  }
+                  aria-label="Decrease completed sets"
+                  className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 font-mono-num text-xs font-bold"
+                >
+                  -
+                </button>
+                <span className="font-mono-num font-bold text-lg px-1">
+                  {completedSets} / {activeItem.scheduled.sets}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCompletedSetsMap((prev) => ({
+                      ...prev,
+                      [activeInstId]: Math.min(activeItem.scheduled.sets + 5, completedSets + 1),
+                    }))
+                  }
+                  aria-label="Increase completed sets"
+                  className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 font-mono-num text-xs font-bold"
+                >
+                  +
+                </button>
+              </div>
             </div>
             <div>
-              <span className="text-xs text-slate-500 block">Target Reps</span>
+              <span className="text-xs text-slate-500 block">Target</span>
               <span className="font-mono-num font-bold text-lg">{activeItem.scheduled.reps}</span>
             </div>
           </div>
@@ -315,9 +430,105 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
         <ExerciseDiagram diagramType={activeEx.diagramType} />
 
+        {/* Detailed Set / Weight / Duration / Distance / Rest Logging Inputs */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Performance Log ({activeEx.name})
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleStatus}
+              className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold ${
+                isSkipped
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                  : completedSets > 0
+                  ? 'bg-[#16A34A]/15 text-[#16A34A]'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              Status: {isSkipped ? 'Skipped' : completedSets > 0 ? 'Completed' : 'Pending'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <label className="block">
+              <span className="text-[11px] text-slate-500">Reps Performed</span>
+              <input
+                type="text"
+                value={currentMetrics.reps}
+                onChange={(e) => updateCurrentMetrics({ reps: e.target.value })}
+                placeholder={activeItem.scheduled.reps}
+                className="mt-1 w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm font-mono-num"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-[11px] text-slate-500">
+                Weight ({settings.weightUnit})
+              </span>
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={currentMetrics.weightInput}
+                onChange={(e) => updateCurrentMetrics({ weightInput: e.target.value })}
+                placeholder="0"
+                className="mt-1 w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm font-mono-num"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-[11px] text-slate-500">Duration (sec)</span>
+              <input
+                type="number"
+                min="0"
+                step="5"
+                value={currentMetrics.durationSecondsInput}
+                onChange={(e) =>
+                  updateCurrentMetrics({ durationSecondsInput: e.target.value })
+                }
+                placeholder="0"
+                className="mt-1 w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm font-mono-num"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-[11px] text-slate-500">
+                Distance ({settings.distanceUnit})
+              </span>
+              <input
+                type="number"
+                min="0"
+                step="0.1"
+                value={currentMetrics.distanceInput}
+                onChange={(e) => updateCurrentMetrics({ distanceInput: e.target.value })}
+                placeholder="0"
+                className="mt-1 w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm font-mono-num"
+              />
+            </label>
+
+            <label className="block col-span-2 sm:col-span-1">
+              <span className="text-[11px] text-slate-500">Rest (sec)</span>
+              <input
+                type="number"
+                min="0"
+                step="5"
+                value={currentMetrics.restSecondsInput}
+                onChange={(e) =>
+                  updateCurrentMetrics({
+                    restSecondsInput: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="mt-1 w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm font-mono-num"
+              />
+            </label>
+          </div>
+        </div>
+
         <div>
           <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
-            Form Instructions
+            Form & Breathing Cues
           </h2>
           <ol className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
             {activeEx.instructions.map((step, idx) => (
@@ -329,6 +540,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
               </li>
             ))}
           </ol>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            Breathing: {activeEx.breathingTechnique}
+          </p>
         </div>
 
         {/* Control Buttons: Start / Pause / Resume / Skip / Complete Set */}
@@ -396,6 +610,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
           {items.map((it, idx) => {
             const done = (completedSetsMap[it.scheduled.instanceId] ?? 0) >= it.scheduled.sets;
+            const skipped = skippedIds.has(it.scheduled.instanceId);
             const active = idx === currentIdx;
             return (
               <button
@@ -407,6 +622,8 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
                     ? 'bg-[#1769FF] text-white border-[#1769FF]'
                     : done
                     ? 'bg-[#16A34A]/10 text-[#16A34A] border-[#16A34A]/30'
+                    : skipped
+                    ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >

@@ -19,11 +19,13 @@ import {
   DayOfWeek,
   ExerciseRecord,
   FitnessGoalRecord,
+  MachineWorkoutRecord,
   MainTab,
   MilestoneRecord,
   PlankSession,
   ProgressPhotoRecord,
   PushUpSession,
+  SavedCustomWorkout,
   UserProfile,
   WeightEntry,
   WorkoutDaySchedule,
@@ -45,8 +47,10 @@ interface FitnessContextValue {
   profile: UserProfile | null;
   settings: AppSettings;
   schedules: WorkoutDaySchedule[];
+  customWorkouts: SavedCustomWorkout[];
   completedWorkouts: CompletedWorkout[];
   exerciseRecords: ExerciseRecord[];
+  machineLogs: MachineWorkoutRecord[];
   weightHistory: WeightEntry[];
   bodyMeasurements: BodyMeasurement[];
   chinUpProgress: ChinUpSession[];
@@ -62,8 +66,14 @@ interface FitnessContextValue {
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   toggleTheme: () => Promise<void>;
   updateDaySchedule: (schedule: WorkoutDaySchedule) => Promise<void>;
+  applyWeeklySchedules: (newSchedules: WorkoutDaySchedule[], activeProgramId?: string | null) => Promise<void>;
   applyProgram: (program: WorkoutProgram) => Promise<void>;
+  saveCustomWorkout: (workout: SavedCustomWorkout) => Promise<void>;
+  deleteCustomWorkout: (id: string) => Promise<void>;
   logCompletedWorkout: (workout: CompletedWorkout) => Promise<void>;
+  logMachineWorkout: (entry: Omit<MachineWorkoutRecord, 'id' | 'isPersonalBest'>) => Promise<MachineWorkoutRecord>;
+  deleteMachineLog: (id: string) => Promise<void>;
+  setAvailableMachines: (machineIds: string[]) => Promise<void>;
   addWeightEntry: (weightKg: number, date?: string) => Promise<void>;
   addBodyMeasurement: (entry: Omit<BodyMeasurement, 'id'>) => Promise<void>;
   logChinUpSession: (session: Omit<ChinUpSession, 'id'>) => Promise<void>;
@@ -86,8 +96,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [schedules, setSchedules] = useState<WorkoutDaySchedule[]>([]);
+  const [customWorkouts, setCustomWorkouts] = useState<SavedCustomWorkout[]>([]);
   const [completedWorkouts, setCompletedWorkouts] = useState<CompletedWorkout[]>([]);
   const [exerciseRecords, setExerciseRecords] = useState<ExerciseRecord[]>([]);
+  const [machineLogs, setMachineLogs] = useState<MachineWorkoutRecord[]>([]);
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
   const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>([]);
   const [chinUpProgress, setChinUpProgress] = useState<ChinUpSession[]>([]);
@@ -118,8 +130,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setProfile(data.profile);
     setSettings(data.settings);
     setSchedules(data.schedules);
+    setCustomWorkouts(data.customWorkouts);
     setCompletedWorkouts(data.completedWorkouts);
     setExerciseRecords(data.exerciseRecords);
+    setMachineLogs(data.machineLogs);
     setWeightHistory(data.weightHistory);
     setBodyMeasurements(data.bodyMeasurements);
     setChinUpProgress(data.chinUpProgress);
@@ -277,15 +291,35 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
-  const applyProgram = useCallback(
-    async (program: WorkoutProgram) => {
-      const newSchedules = buildInitialScheduleFromProgram(program);
+  const applyWeeklySchedules = useCallback(
+    async (newSchedules: WorkoutDaySchedule[], activeProgramId: string | null = null) => {
       await putMany('workoutSchedules', newSchedules);
       setSchedules(newSchedules);
-      await updateSettings({ activeProgramId: program.id });
+      await updateSettings({ activeProgramId });
     },
     [updateSettings]
   );
+
+  const applyProgram = useCallback(
+    async (program: WorkoutProgram) => {
+      const newSchedules = buildInitialScheduleFromProgram(program);
+      await applyWeeklySchedules(newSchedules, program.id);
+    },
+    [applyWeeklySchedules]
+  );
+
+  const saveCustomWorkout = useCallback(async (workout: SavedCustomWorkout) => {
+    await putItem('customWorkouts', workout);
+    setCustomWorkouts((prev) => {
+      const exists = prev.some((w) => w.id === workout.id);
+      return exists ? prev.map((w) => (w.id === workout.id ? workout : w)) : [...prev, workout];
+    });
+  }, []);
+
+  const deleteCustomWorkout = useCallback(async (id: string) => {
+    await deleteItem('customWorkouts', id);
+    setCustomWorkouts((prev) => prev.filter((w) => w.id !== id));
+  }, []);
 
   const logCompletedWorkout = useCallback(
     async (workout: CompletedWorkout) => {
@@ -294,7 +328,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setCompletedWorkouts(nextCompleted);
 
       const newRecords: ExerciseRecord[] = workout.exercises
-        .filter((e) => !e.skipped && e.completedSets > 0)
+        .filter((e) => !e.skipped || e.completedSets > 0)
         .map((e) => ({
           id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           exerciseId: e.exerciseId,
@@ -302,6 +336,11 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
           date: workout.date,
           setsCompleted: e.completedSets,
           repsCompleted: e.reps,
+          weightKg: e.weightKg,
+          durationSeconds: e.durationSeconds,
+          distanceKm: e.distanceKm,
+          restSeconds: e.restSeconds,
+          status: e.skipped ? 'skipped' : 'completed',
         }));
 
       if (newRecords.length > 0) {
@@ -322,6 +361,54 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     },
     [completedWorkouts, milestones, unlockMilestoneIfNeeded]
+  );
+
+  const logMachineWorkout = useCallback(
+    async (entry: Omit<MachineWorkoutRecord, 'id' | 'isPersonalBest'>): Promise<MachineWorkoutRecord> => {
+      const priorBest = machineLogs
+        .filter((l) => l.machineId === entry.machineId && l.completed)
+        .reduce((max, l) => Math.max(max, l.weightKg), 0);
+      const isPersonalBest = entry.completed && entry.weightKg > 0 && entry.weightKg > priorBest;
+
+      const full: MachineWorkoutRecord = {
+        ...entry,
+        id: `mlog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        isPersonalBest,
+      };
+      await putItem('machineLogs', full);
+      setMachineLogs((prev) => [...prev, full]);
+
+      if (entry.completed) {
+        const rec: ExerciseRecord = {
+          id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          exerciseId: entry.exerciseId,
+          exerciseName: entry.machineName,
+          date: entry.date,
+          setsCompleted: entry.sets,
+          repsCompleted: entry.reps,
+          weightKg: entry.weightKg > 0 ? entry.weightKg : undefined,
+          restSeconds: entry.restSeconds,
+          status: 'completed',
+        };
+        await putItem('exerciseRecords', rec);
+        setExerciseRecords((prev) => [...prev, rec]);
+      }
+
+      return full;
+    },
+    [machineLogs]
+  );
+
+  const deleteMachineLog = useCallback(async (id: string) => {
+    await deleteItem('machineLogs', id);
+    setMachineLogs((prev) => prev.filter((l) => l.id !== id));
+  }, []);
+
+  const setAvailableMachines = useCallback(
+    async (machineIds: string[]) => {
+      await updateSettings({ availableMachineIds: machineIds });
+    },
+    [updateSettings]
   );
 
   const addWeightEntry = useCallback(
@@ -477,8 +564,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       profile,
       settings,
       schedules,
+      customWorkouts,
       completedWorkouts,
       exerciseRecords,
+      machineLogs,
       weightHistory,
       bodyMeasurements,
       chinUpProgress,
@@ -494,8 +583,14 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       updateSettings,
       toggleTheme,
       updateDaySchedule,
+      applyWeeklySchedules,
       applyProgram,
+      saveCustomWorkout,
+      deleteCustomWorkout,
       logCompletedWorkout,
+      logMachineWorkout,
+      deleteMachineLog,
+      setAvailableMachines,
       addWeightEntry,
       addBodyMeasurement,
       logChinUpSession,
@@ -516,8 +611,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       profile,
       settings,
       schedules,
+      customWorkouts,
       completedWorkouts,
       exerciseRecords,
+      machineLogs,
       weightHistory,
       bodyMeasurements,
       chinUpProgress,
@@ -532,8 +629,14 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       updateSettings,
       toggleTheme,
       updateDaySchedule,
+      applyWeeklySchedules,
       applyProgram,
+      saveCustomWorkout,
+      deleteCustomWorkout,
       logCompletedWorkout,
+      logMachineWorkout,
+      deleteMachineLog,
+      setAvailableMachines,
       addWeightEntry,
       addBodyMeasurement,
       logChinUpSession,

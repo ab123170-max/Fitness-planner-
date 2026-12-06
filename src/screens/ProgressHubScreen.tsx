@@ -251,10 +251,12 @@ export const ProgressDashboardScreen: React.FC = () => {
                     <div className="font-medium">{r.exerciseName}</div>
                     <div className="text-xs text-slate-500">
                       {new Date(r.date).toLocaleDateString()}
+                      {r.status === 'skipped' ? ' · Skipped' : ''}
                     </div>
                   </div>
                   <div className="font-mono-num font-semibold">
                     {r.setsCompleted} × {r.repsCompleted}
+                    {r.weightKg ? ` · ${formatWeight(r.weightKg, settings.weightUnit)}` : ''}
                   </div>
                 </div>
               ))}
@@ -265,6 +267,11 @@ export const ProgressDashboardScreen: React.FC = () => {
       {/* Direct Navigation List to Trackers */}
       <div className="grid sm:grid-cols-2 gap-3">
         {[
+          {
+            title: 'Muscle Coverage Map',
+            sub: 'Front & back heatmap showing trained vs neglected muscles',
+            screen: { type: 'muscle_coverage' } as const,
+          },
           {
             title: 'Weight Tracker',
             sub: 'Weekly & monthly weight trend charts',

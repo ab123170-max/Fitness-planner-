@@ -83,13 +83,36 @@ export const HomeScreen: React.FC = () => {
             {greeting}, {profile?.name || 'Athlete'}
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setScreen({ type: 'workout_programs' })}
-          className="self-start sm:self-auto min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-        >
-          Browse Programs
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'machine_hub' })}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-[#1769FF] hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+          >
+            Gym Machines
+          </button>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'muscle_coverage' })}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+          >
+            Muscle Map
+          </button>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'smart_builder' })}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+          >
+            Smart Builder
+          </button>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'workout_programs' })}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+          >
+            Browse Programs
+          </button>
+        </div>
       </div>
 
       {/* Dominant Focal Card: Today's Workout */}

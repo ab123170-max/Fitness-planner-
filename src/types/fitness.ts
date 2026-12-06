@@ -21,47 +21,144 @@ export type DayOfWeek =
 
 export type ExerciseCategory = 'Calisthenics' | 'Strength' | 'Cardio' | 'Flexibility';
 
+export type MajorMuscleCategory =
+  | 'Chest'
+  | 'Back'
+  | 'Shoulders'
+  | 'Arms'
+  | 'Legs'
+  | 'Core & Abs'
+  | 'Neck'
+  | 'Cardio & Conditioning'
+  | 'Mobility & Flexibility';
+
+export type MuscleId =
+  | 'upper_chest'
+  | 'mid_chest'
+  | 'lower_chest'
+  | 'inner_chest'
+  | 'lats'
+  | 'upper_back'
+  | 'mid_back'
+  | 'lower_back'
+  | 'spinal_erectors'
+  | 'front_delts'
+  | 'side_delts'
+  | 'rear_delts'
+  | 'rotator_cuff'
+  | 'trapezius'
+  | 'biceps'
+  | 'triceps'
+  | 'forearms'
+  | 'quadriceps'
+  | 'hamstrings'
+  | 'glutes'
+  | 'calves'
+  | 'adductors'
+  | 'abductors'
+  | 'upper_abs'
+  | 'lower_abs'
+  | 'obliques'
+  | 'deep_core'
+  | 'neck_flexors'
+  | 'neck_extensors'
+  | 'neck_lateral'
+  | 'neck_stability'
+  | 'cardio_system'
+  | 'full_body_mobility';
+
+export type EquipmentFilterTag =
+  | 'Bodyweight'
+  | 'Dumbbells'
+  | 'Barbell'
+  | 'Cable'
+  | 'Machine'
+  | 'Pull-Up Bar'
+  | 'Resistance Band'
+  | 'Mat'
+  | 'Cardio Machine';
+
+export type EnvironmentTag = 'Home' | 'Gym' | 'No-Equipment';
+
+export type GoalFilterTag =
+  | 'Strength'
+  | 'Muscle Building'
+  | 'Fat Loss'
+  | 'Endurance'
+  | 'Mobility';
+
+export type ExerciseDiagramType =
+  | 'pushup'
+  | 'pullup'
+  | 'chinup'
+  | 'dip'
+  | 'squat'
+  | 'lunge'
+  | 'plank'
+  | 'leg_raise'
+  | 'burpee'
+  | 'chest_press'
+  | 'fly'
+  | 'row'
+  | 'shoulder_press'
+  | 'shrug'
+  | 'curl'
+  | 'tricep_ext'
+  | 'forearm'
+  | 'deadlift'
+  | 'hip_thrust'
+  | 'calf'
+  | 'core_twist'
+  | 'neck'
+  | 'walking'
+  | 'running'
+  | 'cycling'
+  | 'jump_rope'
+  | 'mountain_climber'
+  | 'rowing'
+  | 'boxing'
+  | 'swim'
+  | 'stair'
+  | 'stretch_full'
+  | 'stretch_hip'
+  | 'stretch_shoulder'
+  | 'stretch_back'
+  | 'stretch_chest'
+  | 'stretch_hamstring'
+  | 'stretch_quad'
+  | 'stretch_ankle';
+
 export interface Exercise {
   id: string;
   name: string;
   category: ExerciseCategory;
+  majorGroup: MajorMuscleCategory;
   subGroup: string;
-  diagramType:
-    | 'pushup'
-    | 'pullup'
-    | 'chinup'
-    | 'dip'
-    | 'squat'
-    | 'lunge'
-    | 'plank'
-    | 'leg_raise'
-    | 'burpee'
-    | 'chest_press'
-    | 'row'
-    | 'shoulder_press'
-    | 'curl'
-    | 'tricep_ext'
-    | 'deadlift'
-    | 'core_twist'
-    | 'walking'
-    | 'running'
-    | 'cycling'
-    | 'jump_rope'
-    | 'mountain_climber'
-    | 'stretch_full'
-    | 'stretch_hip'
-    | 'stretch_shoulder'
-    | 'stretch_back';
-  instructions: string[];
+  diagramType: ExerciseDiagramType;
+  primaryMuscle: string;
   targetMuscles: string[];
+  secondaryMuscles: string[];
+  muscleIds: MuscleId[];
+  secondaryMuscleIds?: MuscleId[];
   difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   equipment: string;
+  equipmentTags: EquipmentFilterTag[];
+  environmentTags: EnvironmentTag[];
+  goalTags: GoalFilterTag[];
+  startingPosition: string;
+  instructions: string[];
+  breathingTechnique: string;
   defaultSets: number;
   defaultReps: string;
   defaultRestSeconds: number;
   commonMistakes: string[];
   safetyInstructions: string[];
+  easierVariation: string;
+  easierExerciseId?: string;
+  harderVariation: string;
+  harderExerciseId?: string;
   caloriesPerMinute: number;
+  isCompound?: boolean;
 }
 
 export interface ScheduledExercise {
@@ -81,6 +178,18 @@ export interface WorkoutDaySchedule {
   difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   isRecoveryDay: boolean;
   exercises: ScheduledExercise[];
+  updatedAt: string;
+}
+
+export interface SavedCustomWorkout {
+  id: string;
+  title: string;
+  muscleGroups: string[];
+  targetMuscles: MuscleId[];
+  durationMinutes: number;
+  difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
+  exercises: ScheduledExercise[];
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -139,6 +248,9 @@ export interface ExerciseRecord {
   repsCompleted: string;
   weightKg?: number;
   durationSeconds?: number;
+  distanceKm?: number;
+  restSeconds?: number;
+  status?: 'completed' | 'skipped';
 }
 
 export interface CompletedExerciseLog {
@@ -147,6 +259,10 @@ export interface CompletedExerciseLog {
   targetSets: number;
   completedSets: number;
   reps: string;
+  weightKg?: number;
+  durationSeconds?: number;
+  distanceKm?: number;
+  restSeconds?: number;
   skipped: boolean;
 }
 
@@ -253,9 +369,108 @@ export interface AppSettings {
   distanceUnit: DistanceUnit;
   energyUnit: EnergyUnit;
   activeProgramId: string | null;
+  availableMachineIds?: string[];
   notificationsEnabled: boolean;
   reminders: ReminderItem[];
   lastBackupAt?: string;
+}
+
+export type MachineCategory =
+  | 'Chest Machines'
+  | 'Back Machines'
+  | 'Shoulder Machines'
+  | 'Biceps Machines'
+  | 'Triceps Machines'
+  | 'Quadriceps Machines'
+  | 'Hamstring Machines'
+  | 'Glute Machines'
+  | 'Calf Machines'
+  | 'Inner & Outer Thigh Machines'
+  | 'Abs & Core Machines'
+  | 'Forearm & Grip Machines';
+
+export type MachineDiagramVariant =
+  | 'chest_press_mach'
+  | 'pec_deck'
+  | 'cable_crossover'
+  | 'smith_bench'
+  | 'lat_pulldown'
+  | 'cable_row'
+  | 'assisted_pullup'
+  | 'back_ext_mach'
+  | 'shoulder_press_mach'
+  | 'lateral_raise_mach'
+  | 'cable_pulley'
+  | 'bicep_curl_mach'
+  | 'preacher_mach'
+  | 'triceps_mach'
+  | 'leg_press'
+  | 'hack_squat'
+  | 'smith_squat'
+  | 'leg_ext_mach'
+  | 'leg_curl_mach'
+  | 'hip_thrust_mach'
+  | 'glute_kickback_mach'
+  | 'abduction_mach'
+  | 'calf_mach'
+  | 'ab_crunch_mach'
+  | 'rotary_torso_mach'
+  | 'captains_chair'
+  | 'roman_chair'
+  | 'grip_trainer';
+
+export interface MachineSetupGuide {
+  seatHeight: string;
+  backrestPosition: string;
+  handlePosition: string;
+  footPlacement: string;
+  safetyLocks: string;
+  weightStackSelection: string;
+  rangeOfMotionAdjustment: string;
+}
+
+export interface GymMachineItem {
+  machineId: string;
+  exerciseId: string;
+  machineName: string;
+  machineCategory: MachineCategory;
+  targetMuscle: string;
+  secondaryMuscles: string[];
+  muscleIds: MuscleId[];
+  secondaryMuscleIds?: MuscleId[];
+  difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
+  diagramVariant: MachineDiagramVariant;
+  adjustmentInstructions: string;
+  seatAndPadPositioning: string;
+  startingPosition: string;
+  stepByStepInstructions: string[];
+  movementRange: string;
+  breathingTechnique: string;
+  recommendedSets: number;
+  recommendedReps: string;
+  restSeconds: number;
+  beginnerWeightKg: string;
+  beginnerWeightLbs: string;
+  beginnerWeightNote: string;
+  commonMistakes: string[];
+  safetyPrecautions: string[];
+  alternativeExerciseIds: string[];
+  setupGuide: MachineSetupGuide;
+}
+
+export interface MachineWorkoutRecord {
+  id: string;
+  machineId: string;
+  exerciseId: string;
+  machineName: string;
+  date: string;
+  weightKg: number;
+  sets: number;
+  reps: string;
+  restSeconds: number;
+  isPersonalBest: boolean;
+  completed: boolean;
+  notes?: string;
 }
 
 export interface BackupPayload {
@@ -267,7 +482,9 @@ export interface BackupPayload {
     bodyMeasurements: BodyMeasurement[];
     weightHistory: WeightEntry[];
     workoutSchedules: WorkoutDaySchedule[];
+    customWorkouts?: SavedCustomWorkout[];
     exerciseRecords: ExerciseRecord[];
+    machineLogs?: MachineWorkoutRecord[];
     completedWorkouts: CompletedWorkout[];
     chinUpProgress: ChinUpSession[];
     pushUpProgress: PushUpSession[];
@@ -282,6 +499,13 @@ export interface BackupPayload {
 
 export type MainTab = 'home' | 'workouts' | 'progress' | 'coach' | 'profile';
 
+export type MachineHubSection =
+  | 'library'
+  | 'generator'
+  | 'tracker'
+  | 'equipment'
+  | 'comparison';
+
 export type AppScreen =
   | { type: 'splash' }
   | { type: 'onboarding' }
@@ -289,8 +513,23 @@ export type AppScreen =
   | { type: 'tab'; tab: MainTab }
   | { type: 'workout_programs' }
   | { type: 'workout_detail'; dayOfWeek: DayOfWeek }
-  | { type: 'exercise_library'; selectForDay?: DayOfWeek; replaceInstanceId?: string }
+  | {
+      type: 'exercise_library';
+      selectForDay?: DayOfWeek;
+      replaceInstanceId?: string;
+      initialGroup?: MajorMuscleCategory;
+    }
   | { type: 'exercise_detail'; exerciseId: string; fromScreen?: AppScreen }
+  | { type: 'machine_hub'; initialSection?: MachineHubSection; initialCategory?: MachineCategory }
+  | { type: 'machine_detail'; machineId: string; fromScreen?: AppScreen }
+  | {
+      type: 'smart_builder';
+      dayOfWeek?: DayOfWeek;
+      editCustomId?: string;
+      initialMuscles?: MuscleId[];
+    }
+  | { type: 'plan_generator' }
+  | { type: 'muscle_coverage'; initialMuscleId?: MuscleId }
   | { type: 'active_workout'; dayOfWeek: DayOfWeek }
   | { type: 'rest_timer'; seconds: number; returnTo: AppScreen }
   | { type: 'chinup_trainer' }
