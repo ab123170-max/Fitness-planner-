@@ -6,6 +6,7 @@ import {
   MajorMuscleCategory,
   MuscleId,
 } from '../types/fitness';
+import { EXERCISE_CATALOG_ADDONS } from './exerciseCatalogAddons';
 import { EXERCISE_CATALOG_PART1 } from './exerciseCatalogPart1';
 import { EXERCISE_CATALOG_PART2 } from './exerciseCatalogPart2';
 import { MACHINE_EXERCISES } from './machineExercises';
@@ -14,6 +15,7 @@ import { MUSCLE_TAXONOMY } from './muscleTaxonomy';
 export const EXERCISES: Exercise[] = [
   ...EXERCISE_CATALOG_PART1,
   ...EXERCISE_CATALOG_PART2,
+  ...EXERCISE_CATALOG_ADDONS,
   ...MACHINE_EXERCISES,
 ];
 

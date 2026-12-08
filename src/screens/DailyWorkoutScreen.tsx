@@ -9,8 +9,10 @@ import {
   Clock,
   Dumbbell,
   Edit3,
+  Flame,
   Layers,
   Play,
+  RefreshCw,
   ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
@@ -20,7 +22,8 @@ import { getExerciseById } from '../data/exercises';
 import { DAYS_OF_WEEK } from '../data/programs';
 import { getTodayDayOfWeek } from '../db/database';
 import { DayOfWeek } from '../types/fitness';
-import { formatWeight } from '../utils/fitnessMath';
+import { estimateExerciseCalories } from '../utils/calorieEngine';
+import { formatEnergy, formatWeight } from '../utils/fitnessMath';
 import {
   analyzeExerciseProgression,
   analyzeMuscleRecovery,
@@ -36,6 +39,7 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
     machineLogs,
     completedWorkouts,
     sleepRecoveryLogs,
+    adaptScheduleToEquipment,
     setScreen,
     navigateTab,
   } = useFitness();
@@ -45,7 +49,24 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
   const [expandedAnimId, setExpandedAnimId] = useState<string | null>(null);
   const [expandedTipsId, setExpandedTipsId] = useState<string | null>(null);
 
+  const [adaptMsg, setAdaptMsg] = useState<string | null>(null);
+  const weightKg = profile?.weightKg || 72;
+
   const schedule = schedules.find((s) => s.dayOfWeek === selectedDay) || schedules[0];
+
+  const warmupItems = useMemo(() => {
+    if (!schedule?.warmupExercises) return [];
+    return schedule.warmupExercises
+      .map((s) => ({ scheduled: s, exercise: getExerciseById(s.exerciseId) }))
+      .filter((x): x is { scheduled: typeof x.scheduled; exercise: NonNullable<typeof x.exercise> } => Boolean(x.exercise));
+  }, [schedule]);
+
+  const cooldownItems = useMemo(() => {
+    if (!schedule?.cooldownExercises) return [];
+    return schedule.cooldownExercises
+      .map((s) => ({ scheduled: s, exercise: getExerciseById(s.exerciseId) }))
+      .filter((x): x is { scheduled: typeof x.scheduled; exercise: NonNullable<typeof x.exercise> } => Boolean(x.exercise));
+  }, [schedule]);
 
   const items = useMemo(() => {
     if (!schedule) return [];
@@ -72,10 +93,17 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
               scheduled.reps
             )
           : null;
-        return { scheduled, exercise, weightRec, latestRec, progression };
+        const calEstimate = estimateExerciseCalories({
+          exercise,
+          weightKg,
+          setsCompleted: scheduled.sets,
+          reps: scheduled.reps,
+          loadKg: weightRec.recommendedKg ?? undefined,
+        });
+        return { scheduled, exercise, weightRec, latestRec, progression, calEstimate };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [schedule, exerciseRecords, machineLogs, profile, sleepRecoveryLogs]);
+  }, [schedule, exerciseRecords, machineLogs, profile, sleepRecoveryLogs, weightKg]);
 
   const recoverySummary = useMemo(
     () => analyzeMuscleRecovery(completedWorkouts, sleepRecoveryLogs),
@@ -88,6 +116,42 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
   }, [items, recoverySummary.overtrainedGroups]);
 
   const totalSets = items.reduce((s, it) => s + it.scheduled.sets, 0);
+  const estSessionCalories = useMemo(() => {
+    const mainSum = items.reduce((s, it) => s + it.calEstimate.estimatedCalories, 0);
+    const warmSum = warmupItems.reduce(
+      (s, it) =>
+        s +
+        estimateExerciseCalories({
+          exercise: it.exercise,
+          weightKg,
+          setsCompleted: it.scheduled.sets,
+          reps: it.scheduled.reps,
+        }).estimatedCalories,
+      0
+    );
+    const coolSum = cooldownItems.reduce(
+      (s, it) =>
+        s +
+        estimateExerciseCalories({
+          exercise: it.exercise,
+          weightKg,
+          setsCompleted: it.scheduled.sets,
+          reps: it.scheduled.reps,
+        }).estimatedCalories,
+      0
+    );
+    return mainSum + warmSum + coolSum;
+  }, [items, warmupItems, cooldownItems, weightKg]);
+
+  const handleAutoAdapt = async () => {
+    const swaps = await adaptScheduleToEquipment();
+    setAdaptMsg(
+      swaps > 0
+        ? `Adapted ${swaps} exercise${swaps > 1 ? 's' : ''} to match your equipment (${(profile?.equipment || ['Bodyweight Only']).join(', ')}).`
+        : `All scheduled exercises already match your available equipment.`
+    );
+    setTimeout(() => setAdaptMsg(null), 3500);
+  };
 
   return (
     <div className="space-y-6">
@@ -191,7 +255,7 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
 
       {/* Session Overview Strip */}
       {schedule && (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -213,22 +277,68 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
             </div>
             <div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                <Layers className="w-3.5 h-3.5 text-[#1769FF]" />
-                <span>Volume</span>
+                <Flame className="w-3.5 h-3.5 text-[#F97316]" />
+                <span>Est. Session Burn</span>
               </div>
-              <div className="mt-1 font-mono-num font-bold text-lg text-[#101828] dark:text-white">
-                {items.length} ex · {totalSets} sets
+              <div className="mt-1 font-mono-num font-bold text-lg text-[#F97316]">
+                Est. {formatEnergy(estSessionCalories, settings.energyUnit)}
               </div>
             </div>
             <div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
-                <span>Difficulty</span>
+                <Layers className="w-3.5 h-3.5 text-[#16A34A]" />
+                <span>Volume & Level</span>
               </div>
-              <div className="mt-1 font-semibold text-sm text-[#101828] dark:text-white">
-                {schedule.difficulty}
+              <div className="mt-1 font-mono-num font-bold text-sm text-[#101828] dark:text-white">
+                {items.length} ex · {totalSets} sets · {schedule.difficulty}
               </div>
             </div>
+          </div>
+
+          {/* Equipment Adaptation Row */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-500 dark:text-slate-400">
+              My Equipment:{' '}
+              <strong className="text-[#101828] dark:text-white">
+                {(profile?.equipment || ['Bodyweight Only']).join(', ')}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleAutoAdapt()}
+              className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-[#1769FF] flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Adapt to My Equipment</span>
+            </button>
+          </div>
+          {adaptMsg && <p className="text-xs font-medium text-[#16A34A]">{adaptMsg}</p>}
+        </div>
+      )}
+
+      {/* Warm-Up Block */}
+      {!schedule?.isRecoveryDay && warmupItems.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+          <div className="text-xs font-semibold text-[#16A34A]">
+            Warm-Up Phase ({warmupItems.length})
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {warmupItems.map((w) => (
+              <button
+                key={w.scheduled.instanceId}
+                type="button"
+                onClick={() =>
+                  setScreen({
+                    type: 'exercise_detail',
+                    exerciseId: w.exercise.id,
+                    fromScreen: { type: 'daily_workout', dayOfWeek: selectedDay },
+                  })
+                }
+                className="min-h-[36px] px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-medium text-[#101828] dark:text-white"
+              >
+                {w.exercise.name} · {w.scheduled.reps}
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -262,7 +372,7 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
         </div>
       ) : (
         <div className="space-y-4">
-          {items.map(({ scheduled, exercise, weightRec, latestRec, progression }, idx) => {
+          {items.map(({ scheduled, exercise, weightRec, latestRec, progression, calEstimate }, idx) => {
             const animOpen = expandedAnimId === scheduled.instanceId;
             const tipsOpen = expandedTipsId === scheduled.instanceId;
 
@@ -283,6 +393,9 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
                         </h2>
                         <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           · {exercise.difficulty}
+                        </span>
+                        <span className="text-[11px] font-mono-num font-bold text-[#F97316]">
+                          · Est. {formatEnergy(calEstimate.estimatedCalories, settings.energyUnit)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -432,6 +545,33 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Cool-Down Block */}
+      {cooldownItems.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+          <div className="text-xs font-semibold text-[#1769FF]">
+            Cool-Down & Recovery Mobility ({cooldownItems.length})
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {cooldownItems.map((c) => (
+              <button
+                key={c.scheduled.instanceId}
+                type="button"
+                onClick={() =>
+                  setScreen({
+                    type: 'exercise_detail',
+                    exerciseId: c.exercise.id,
+                    fromScreen: { type: 'daily_workout', dayOfWeek: selectedDay },
+                  })
+                }
+                className="min-h-[36px] px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-medium text-[#101828] dark:text-white"
+              >
+                {c.exercise.name} · {c.scheduled.reps}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

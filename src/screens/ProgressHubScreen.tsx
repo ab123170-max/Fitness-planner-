@@ -4,12 +4,14 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Award,
+  BarChart3,
   Camera,
   Check,
   ChevronRight,
   Clock,
   Flame,
   Footprints,
+  History,
   Info,
   Moon,
   Plus,
@@ -50,6 +52,7 @@ import {
   weightFromKg,
   weightToKg,
 } from '../utils/fitnessMath';
+import { buildCalorieAnalyticsReport } from '../utils/calorieEngine';
 import {
   analyzeExerciseProgression,
   analyzeMuscleRecovery,
@@ -79,6 +82,7 @@ export const ProgressDashboardScreen: React.FC = () => {
     settings,
     schedules,
     completedWorkouts,
+    cardioRecords,
     exerciseRecords,
     machineLogs,
     weightHistory,
@@ -90,7 +94,7 @@ export const ProgressDashboardScreen: React.FC = () => {
     setScreen,
   } = useFitness();
 
-  const [chartPeriod, setChartPeriod] = useState<'weekly' | 'monthly'>('weekly');
+  const [chartPeriod, setChartPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('weekly');
 
   const { bmi, category } = calculateBMI(
     profile?.weightKg || 0,
@@ -102,9 +106,30 @@ export const ProgressDashboardScreen: React.FC = () => {
     () => computeTotalRepsFromWorkouts(completedWorkouts),
     [completedWorkouts]
   );
+  const totalExercisesCompleted = useMemo(
+    () =>
+      completedWorkouts.reduce(
+        (sum, w) => sum + w.exercises.filter((e) => !e.skipped && e.completedSets > 0).length,
+        0
+      ),
+    [completedWorkouts]
+  );
   const totalTrainingSeconds = useMemo(
     () => completedWorkouts.reduce((sum, w) => sum + w.durationSeconds, 0),
     [completedWorkouts]
+  );
+
+  const yearlyCalorieReport = useMemo(
+    () =>
+      buildCalorieAnalyticsReport({
+        range: 'yearly',
+        completedWorkouts,
+        cardioRecords,
+        dailySteps,
+        weightKg: profile?.weightKg || 72,
+        dailyTargetKcal: settings.dailyBurnTargetKcal || 350,
+      }),
+    [completedWorkouts, cardioRecords, dailySteps, profile?.weightKg, settings.dailyBurnTargetKcal]
   );
 
   const activeScheduleDays = useMemo(
@@ -144,10 +169,28 @@ export const ProgressDashboardScreen: React.FC = () => {
     };
   }, [completedWorkouts, activeScheduleDays]);
 
-  // Weekly (Mon..Sun) vs Monthly (last 4 weeks) chart data
+  // Daily (last 7 days), Weekly (Mon..Sun), Monthly (4 rolling weeks), Yearly (12 months)
   const periodChartData = useMemo(() => {
+    const now = new Date();
+    if (chartPeriod === 'daily') {
+      return Array.from({ length: 7 }, (_, i) => {
+        const dt = new Date(now);
+        dt.setDate(now.getDate() - (6 - i));
+        const key = toLocalDateKey(dt);
+        const slice = completedWorkouts.filter((w) => toLocalDateKey(w.date) === key);
+        const cardioSlice = cardioRecords.filter((c) => toLocalDateKey(c.date) === key);
+        return {
+          label: dt.toLocaleDateString(undefined, { weekday: 'short' }),
+          sessions: slice.length + cardioSlice.length,
+          sets: slice.reduce((sum, w) => sum + w.exercises.reduce((s, e) => s + e.completedSets, 0), 0),
+          calories:
+            slice.reduce((sum, w) => sum + w.caloriesBurned, 0) +
+            cardioSlice.reduce((sum, c) => sum + c.caloriesBurned, 0),
+        };
+      });
+    }
+
     if (chartPeriod === 'weekly') {
-      const now = new Date();
       const day = now.getDay();
       const diffToMonday = day === 0 ? 6 : day - 1;
       const monday = new Date(now);
@@ -176,33 +219,57 @@ export const ProgressDashboardScreen: React.FC = () => {
       }));
     }
 
-    // Monthly: rolling 4 seven-day buckets (Wk -3 .. This Wk)
-    const now = new Date();
-    const buckets = [3, 2, 1, 0].map((weeksAgo) => {
-      const end = new Date(now);
-      end.setHours(23, 59, 59, 999);
-      end.setDate(now.getDate() - weeksAgo * 7);
-      const start = new Date(end);
-      start.setDate(end.getDate() - 6);
-      start.setHours(0, 0, 0, 0);
+    if (chartPeriod === 'monthly') {
+      return [3, 2, 1, 0].map((weeksAgo) => {
+        const end = new Date(now);
+        end.setHours(23, 59, 59, 999);
+        end.setDate(now.getDate() - weeksAgo * 7);
+        const start = new Date(end);
+        start.setDate(end.getDate() - 6);
+        start.setHours(0, 0, 0, 0);
 
+        const slice = completedWorkouts.filter((w) => {
+          const dt = new Date(w.date);
+          return dt >= start && dt <= end;
+        });
+
+        return {
+          label: weeksAgo === 0 ? 'This Wk' : `Wk -${weeksAgo}`,
+          sessions: slice.length,
+          sets: slice.reduce(
+            (sum, w) => sum + w.exercises.reduce((s, e) => s + e.completedSets, 0),
+            0
+          ),
+          calories: slice.reduce((sum, w) => sum + w.caloriesBurned, 0),
+        };
+      });
+    }
+
+    // Yearly: Jan..Dec of current year
+    const yr = now.getFullYear();
+    return Array.from({ length: 12 }, (_, m) => {
+      const label = new Date(yr, m, 1).toLocaleDateString(undefined, { month: 'short' });
       const slice = completedWorkouts.filter((w) => {
         const dt = new Date(w.date);
-        return dt >= start && dt <= end;
+        return dt.getFullYear() === yr && dt.getMonth() === m;
       });
-
+      const cardioSlice = cardioRecords.filter((c) => {
+        const dt = new Date(c.date);
+        return dt.getFullYear() === yr && dt.getMonth() === m;
+      });
       return {
-        label: weeksAgo === 0 ? 'This Wk' : `Wk -${weeksAgo}`,
-        sessions: slice.length,
+        label,
+        sessions: slice.length + cardioSlice.length,
         sets: slice.reduce(
           (sum, w) => sum + w.exercises.reduce((s, e) => s + e.completedSets, 0),
           0
         ),
-        calories: slice.reduce((sum, w) => sum + w.caloriesBurned, 0),
+        calories:
+          slice.reduce((sum, w) => sum + w.caloriesBurned, 0) +
+          cardioSlice.reduce((sum, c) => sum + c.caloriesBurned, 0),
       };
     });
-    return buckets;
-  }, [completedWorkouts, chartPeriod]);
+  }, [completedWorkouts, cardioRecords, chartPeriod]);
 
   // Personal records & latest strength progression feedback
   const personalRecords = useMemo(
@@ -263,6 +330,60 @@ export const ProgressDashboardScreen: React.FC = () => {
         </button>
       </div>
 
+      {/* Deep-Dive Analytics Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'calorie_analytics' })}
+          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-2 hover:border-[#1769FF] transition"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F97316]">
+              <Flame className="w-4 h-4 shrink-0" />
+              <span>Calorie Analytics</span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+              ~{yearlyCalorieReport.combinedTotalCalories.toLocaleString()} est. kcal YTD
+            </p>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'exercise_progress' })}
+          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-2 hover:border-[#1769FF] transition"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1769FF]">
+              <BarChart3 className="w-4 h-4 shrink-0" />
+              <span>Exercise Progress</span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+              {totalExercisesCompleted} logged exercises · PR trends
+            </p>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'workout_history' })}
+          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-2 hover:border-[#1769FF] transition"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#16A34A]">
+              <History className="w-4 h-4 shrink-0" />
+              <span>Workout History</span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+              {completedWorkouts.length} sessions · Past logs
+            </p>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+      </div>
+
       {/* Training Analytics KPI Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
@@ -274,7 +395,7 @@ export const ProgressDashboardScreen: React.FC = () => {
             {completedWorkouts.length}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">
-            {streak}d streak · {completionMetrics.weeklyPct}% wk
+            {streak}d streak · {totalExercisesCompleted} exercises
           </div>
         </div>
 
@@ -287,20 +408,20 @@ export const ProgressDashboardScreen: React.FC = () => {
             {formatTotalHoursMinutes(totalTrainingSeconds)}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">
-            {completionMetrics.monthlyPct}% monthly adherence
+            {completionMetrics.weeklyPct}% wk · {completionMetrics.monthlyPct}% mo
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Volume (Sets / Reps)</span>
+            <span>Strength vs Cardio Burn</span>
             <TrendingUp className="w-4 h-4 text-[#16A34A]" />
           </div>
-          <div className="mt-2 font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
-            {totalSets.toLocaleString()}
+          <div className="mt-2 font-mono-num text-xl font-bold text-[#101828] dark:text-white">
+            {yearlyCalorieReport.strengthCalories + yearlyCalorieReport.calisthenicsCalories} / {yearlyCalorieReport.cardioCalories}
           </div>
           <div className="mt-1 text-xs text-[#16A34A] font-medium tabular-nums">
-            {totalReps.toLocaleString()} total reps logged
+            Est. kcal · {totalSets} sets · {totalReps.toLocaleString()} reps
           </div>
         </div>
 
@@ -322,55 +443,55 @@ export const ProgressDashboardScreen: React.FC = () => {
         </button>
       </div>
 
-      {/* Interactive Weekly & Monthly Analytics Charts */}
+      {/* Interactive Daily, Weekly, Monthly & Yearly Analytics Charts */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-base text-[#101828] dark:text-white">
-              {chartPeriod === 'weekly'
-                ? 'Weekly Frequency & Set Volume'
-                : 'Monthly Training Progression (4 Weeks)'}
+              {chartPeriod === 'daily'
+                ? 'Daily Activity (Last 7 Days)'
+                : chartPeriod === 'weekly'
+                ? 'Weekly Frequency & Volume'
+                : chartPeriod === 'monthly'
+                ? 'Monthly Training Progression (4 Weeks)'
+                : 'Yearly Performance Overview (12 Months)'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {chartPeriod === 'weekly'
+              {chartPeriod === 'daily'
+                ? 'Day-by-day sessions, sets, and estimated calorie burn'
+                : chartPeriod === 'weekly'
                 ? `${completionMetrics.weekWorkoutsCount} workouts this week (${completionMetrics.weeklyPct}% of schedule)`
-                : `${completionMetrics.monthWorkoutsCount} workouts in last 28 days (${completionMetrics.monthlyPct}% adherence)`}
+                : chartPeriod === 'monthly'
+                ? `${completionMetrics.monthWorkoutsCount} workouts in last 28 days (${completionMetrics.monthlyPct}% adherence)`
+                : `${new Date().getFullYear()} annual sessions, set volume & estimated calorie burn`}
             </p>
           </div>
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => setChartPeriod('weekly')}
-              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition ${
-                chartPeriod === 'weekly'
-                  ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Weekly
-            </button>
-            <button
-              type="button"
-              onClick={() => setChartPeriod('monthly')}
-              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition ${
-                chartPeriod === 'monthly'
-                  ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Monthly
-            </button>
+            {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((period) => (
+              <button
+                key={period}
+                type="button"
+                onClick={() => setChartPeriod(period)}
+                className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold capitalize transition ${
+                  chartPeriod === period
+                    ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {period}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-4">
+        <div className="grid lg:grid-cols-3 gap-4">
           <div className="h-56">
             <p className="text-xs font-medium text-slate-500 mb-2">Completed Sessions</p>
             <ResponsiveContainer width="100%" height="90%">
               <BarChart data={periodChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Bar dataKey="sessions" fill="#1769FF" radius={[6, 6, 0, 0]} />
               </BarChart>
@@ -382,17 +503,30 @@ export const ProgressDashboardScreen: React.FC = () => {
             <ResponsiveContainer width="100%" height="90%">
               <LineChart data={periodChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Line
                   type="monotone"
                   dataKey="sets"
                   stroke="#16A34A"
                   strokeWidth={3}
-                  dot={{ r: 4 }}
+                  dot={{ r: 3 }}
                 />
               </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="h-56">
+            <p className="text-xs font-medium text-slate-500 mb-2">Est. Calories Burned (kcal)</p>
+            <ResponsiveContainer width="100%" height="90%">
+              <BarChart data={periodChartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                <Tooltip />
+                <Bar dataKey="calories" fill="#F97316" radius={[6, 6, 0, 0]} />
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </div>

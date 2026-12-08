@@ -25,7 +25,55 @@ import {
 } from '../utils/fitnessMath';
 
 export const ProfileScreen: React.FC = () => {
-  const { profile, settings, toggleTheme, updateSettings, setScreen } = useFitness();
+  const {
+    profile,
+    settings,
+    saveProfile,
+    toggleTheme,
+    updateSettings,
+    adaptScheduleToEquipment,
+    setScreen,
+  } = useFitness();
+  const [burnTargetInput, setBurnTargetInput] = useState(
+    String(settings.dailyBurnTargetKcal ?? 350)
+  );
+  const [adaptBanner, setAdaptBanner] = useState<string | null>(null);
+
+  const EQUIPMENT_PRESETS = [
+    'Bodyweight Only',
+    'Dumbbells',
+    'Barbells',
+    'Resistance Bands',
+    'Pull-Up Bar',
+    'Gym Machines',
+    'Complete Gym Equipment',
+  ];
+
+  const handleToggleEquipment = async (item: string) => {
+    if (!profile) return;
+    let next: string[];
+    if (item === 'Complete Gym Equipment') {
+      next = profile.equipment.includes(item) ? ['Bodyweight Only'] : ['Complete Gym Equipment'];
+    } else if (item === 'Bodyweight Only') {
+      next = ['Bodyweight Only'];
+    } else {
+      const cleaned = profile.equipment.filter(
+        (e) => e !== 'Complete Gym Equipment' && e !== 'Bodyweight Only'
+      );
+      next = cleaned.includes(item)
+        ? cleaned.filter((e) => e !== item)
+        : [...cleaned, item];
+      if (next.length === 0) next = ['Bodyweight Only'];
+    }
+    await saveProfile({ ...profile, equipment: next, updatedAt: new Date().toISOString() });
+    const swaps = await adaptScheduleToEquipment(next);
+    setAdaptBanner(
+      swaps > 0
+        ? `Equipment saved & adapted ${swaps} scheduled exercise${swaps > 1 ? 's' : ''} automatically.`
+        : 'Equipment preferences saved.'
+    );
+    setTimeout(() => setAdaptBanner(null), 3000);
+  };
 
   return (
     <div className="space-y-6">
@@ -77,6 +125,77 @@ export const ProfileScreen: React.FC = () => {
           <div className="mt-1 font-mono-num font-semibold text-sm">
             {profile ? `${profile.dailyMinutesAvailable} min` : '—'}
           </div>
+        </div>
+      </div>
+
+      {/* Daily Calorie Burn Target & Training Equipment */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm text-[#101828] dark:text-white">
+              Daily Workout Burn Target (Estimated kcal)
+            </div>
+            <div className="text-xs text-slate-500">
+              Used for your Daily Calorie Burn Dashboard and Analytics goals
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={100}
+              max={2500}
+              step={25}
+              value={burnTargetInput}
+              onChange={(e) => setBurnTargetInput(e.target.value)}
+              className="w-24 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm font-mono-num"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                void updateSettings({
+                  dailyBurnTargetKcal: Math.max(100, Number(burnTargetInput) || 350),
+                })
+              }
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+            >
+              Save Target
+            </button>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="font-semibold text-sm text-[#101828] dark:text-white">
+                Available Training Equipment
+              </div>
+              <div className="text-xs text-slate-500">
+                Toggling equipment automatically adapts your weekly workout plan
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {EQUIPMENT_PRESETS.map((item) => {
+              const active = profile?.equipment.includes(item);
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => void handleToggleEquipment(item)}
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold border transition ${
+                    active
+                      ? 'bg-[#1769FF] text-white border-[#1769FF]'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {item}
+                </button>
+              );
+            })}
+          </div>
+          {adaptBanner && (
+            <p className="text-xs font-medium text-[#16A34A]">{adaptBanner}</p>
+          )}
         </div>
       </div>
 

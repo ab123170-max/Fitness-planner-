@@ -38,6 +38,8 @@ import {
 import { calculateWorkoutStreak, toLocalDateKey } from '../utils/fitnessMath';
 import { buildMergedStepRecord } from '../utils/pedometerService';
 import { parseRepString } from '../utils/progressionEngine';
+import { resolveLogCalories } from '../utils/calorieEngine';
+import { adaptWeekScheduleToEquipment } from '../utils/equipmentAdapter';
 
 interface InAppReminderToast {
   id: string;
@@ -79,6 +81,7 @@ interface FitnessContextValue {
   updateDaySchedule: (schedule: WorkoutDaySchedule) => Promise<void>;
   applyWeeklySchedules: (newSchedules: WorkoutDaySchedule[], activeProgramId?: string | null) => Promise<void>;
   applyProgram: (program: WorkoutProgram) => Promise<void>;
+  adaptScheduleToEquipment: (equipmentOverride?: string[]) => Promise<number>;
   saveCustomWorkout: (workout: SavedCustomWorkout) => Promise<void>;
   deleteCustomWorkout: (id: string) => Promise<void>;
   logCompletedWorkout: (workout: CompletedWorkout) => Promise<void>;
@@ -379,23 +382,69 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setCustomWorkouts((prev) => prev.filter((w) => w.id !== id));
   }, []);
 
+  const adaptScheduleToEquipment = useCallback(
+    async (equipmentOverride?: string[]): Promise<number> => {
+      const equip = equipmentOverride ?? profile?.equipment ?? ['Bodyweight Only'];
+      const { schedules: adapted, totalSwaps } = adaptWeekScheduleToEquipment(schedules, equip);
+      if (totalSwaps > 0) {
+        await putMany('workoutSchedules', adapted);
+        setSchedules(adapted);
+      }
+      return totalSwaps;
+    },
+    [profile?.equipment, schedules]
+  );
+
   const logCompletedWorkout = useCallback(
     async (workout: CompletedWorkout) => {
-      await putItem('completedWorkouts', workout);
-      const nextCompleted = [...completedWorkouts, workout];
+      const bodyWeightKg = profile?.weightKg || 72;
+      const normalizedExercises = workout.exercises.map((e) => {
+        if (e.skipped || e.completedSets <= 0) {
+          return { ...e, estimatedCalories: 0, activeDurationSeconds: 0 };
+        }
+        const calc = resolveLogCalories(e, bodyWeightKg);
+        return {
+          ...e,
+          estimatedCalories: calc.estimatedCalories,
+          activeDurationSeconds: calc.activeDurationSeconds,
+          modality: calc.modality,
+        };
+      });
+
+      const summedCalories = normalizedExercises.reduce(
+        (sum, ex) => sum + (ex.estimatedCalories || 0),
+        0
+      );
+      const summedActiveSeconds = normalizedExercises.reduce(
+        (sum, ex) => sum + (ex.activeDurationSeconds || 0),
+        0
+      );
+
+      const normalizedWorkout: CompletedWorkout = {
+        ...workout,
+        exercises: normalizedExercises,
+        caloriesBurned: summedCalories > 0 ? summedCalories : workout.caloriesBurned,
+        activeDurationSeconds: summedActiveSeconds > 0 ? summedActiveSeconds : workout.activeDurationSeconds,
+      };
+
+      await putItem('completedWorkouts', normalizedWorkout);
+      const nextCompleted = [...completedWorkouts, normalizedWorkout];
       setCompletedWorkouts(nextCompleted);
 
-      const newRecords: ExerciseRecord[] = workout.exercises
+      const newRecords: ExerciseRecord[] = normalizedExercises
         .filter((e) => !e.skipped || e.completedSets > 0)
         .map((e) => ({
           id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           exerciseId: e.exerciseId,
           exerciseName: e.exerciseName,
-          date: workout.date,
+          date: normalizedWorkout.date,
           setsCompleted: e.completedSets,
           repsCompleted: e.reps,
           weightKg: e.weightKg,
           durationSeconds: e.durationSeconds,
+          activeDurationSeconds: e.activeDurationSeconds,
+          estimatedCalories: e.estimatedCalories,
+          modality: e.modality,
           distanceKm: e.distanceKm,
           restSeconds: e.restSeconds,
           goodForm: e.goodForm,
@@ -471,7 +520,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (hitPlank60) ms = await unlockMilestoneIfNeeded('ms-plank-60', ms);
       if (hitPlank120) await unlockMilestoneIfNeeded('ms-plank-120', ms);
     },
-    [completedWorkouts, exerciseRecords, milestones, unlockMilestoneIfNeeded]
+    [completedWorkouts, exerciseRecords, milestones, profile?.weightKg, unlockMilestoneIfNeeded]
   );
 
   const logMachineWorkout = useCallback(
@@ -836,6 +885,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       updateDaySchedule,
       applyWeeklySchedules,
       applyProgram,
+      adaptScheduleToEquipment,
       saveCustomWorkout,
       deleteCustomWorkout,
       logCompletedWorkout,
@@ -893,6 +943,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       updateDaySchedule,
       applyWeeklySchedules,
       applyProgram,
+      adaptScheduleToEquipment,
       saveCustomWorkout,
       deleteCustomWorkout,
       logCompletedWorkout,

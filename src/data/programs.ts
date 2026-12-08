@@ -708,15 +708,73 @@ export const WORKOUT_PROGRAMS: WorkoutProgram[] = [
   },
 ];
 
+export function scaleProgramForDifficulty(
+  program: WorkoutProgram,
+  difficulty: 'Beginner' | 'Intermediate' | 'Advanced'
+): WorkoutProgram {
+  if (program.difficulty === difficulty) return program;
+  const setDelta = difficulty === 'Beginner' ? -1 : difficulty === 'Advanced' ? 1 : 0;
+  const restDelta = difficulty === 'Beginner' ? 15 : difficulty === 'Advanced' ? -10 : 0;
+
+  return {
+    ...program,
+    id: `${program.id}-${difficulty.toLowerCase()}`,
+    difficulty,
+    days: program.days.map((d) => ({
+      ...d,
+      difficulty,
+      durationMinutes: d.isRecoveryDay
+        ? d.durationMinutes
+        : Math.max(20, d.durationMinutes + (difficulty === 'Beginner' ? -8 : 8)),
+      exercises: d.exercises.map((ex) => ({
+        ...ex,
+        sets: Math.max(2, Math.min(6, ex.sets + setDelta)),
+        restSeconds: ex.restSeconds > 0 ? Math.max(25, ex.restSeconds + restDelta) : 0,
+      })),
+    })),
+  };
+}
+
 export function buildInitialScheduleFromProgram(program: WorkoutProgram): WorkoutDaySchedule[] {
   const now = new Date().toISOString();
-  return program.days.map((d) => ({
-    ...d,
-    id: d.dayOfWeek,
-    exercises: d.exercises.map((ex) => ({
-      ...ex,
-      instanceId: `${ex.exerciseId}-${Math.random().toString(36).slice(2, 8)}`,
-    })),
-    updatedAt: now,
-  }));
+  return program.days.map((d) => {
+    const defaultWarmup = d.isRecoveryDay
+      ? []
+      : [
+          mkEx(
+            d.muscleGroups.some((m) =>
+              ['Legs', 'Quadriceps', 'Hamstrings', 'Glutes', 'Calves'].includes(m)
+            )
+              ? 'flx-hip-mobility'
+              : 'flx-shoulder-mobility',
+            1,
+            '45s flow',
+            10
+          ),
+        ];
+    const defaultCooldown = [
+      mkEx(d.isRecoveryDay ? 'flx-yoga-mobility-flow' : 'flx-full-body', 1, '60s flow', 10),
+    ];
+
+    return {
+      ...d,
+      id: d.dayOfWeek,
+      warmupExercises: (d.warmupExercises ?? defaultWarmup).map((ex) => ({
+        ...ex,
+        phase: 'warmup',
+        instanceId: `${ex.exerciseId}-wu-${Math.random().toString(36).slice(2, 8)}`,
+      })),
+      exercises: d.exercises.map((ex) => ({
+        ...ex,
+        phase: 'main',
+        instanceId: `${ex.exerciseId}-${Math.random().toString(36).slice(2, 8)}`,
+      })),
+      cooldownExercises: (d.cooldownExercises ?? defaultCooldown).map((ex) => ({
+        ...ex,
+        phase: 'cooldown',
+        instanceId: `${ex.exerciseId}-cd-${Math.random().toString(36).slice(2, 8)}`,
+      })),
+      updatedAt: now,
+    };
+  });
 }

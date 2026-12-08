@@ -355,6 +355,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notificationsEnabled: false,
   vibrationEnabled: true,
   dailyStepGoal: 8000,
+  dailyBurnTargetKcal: 350,
   reminders: DEFAULT_REMINDERS,
 };
 

@@ -42,7 +42,8 @@ import {
 import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { getMachineByExerciseId, GYM_MACHINES } from '../data/gymMachines';
 import { getMuscleDefinition, MAJOR_MUSCLE_GROUPS, MUSCLE_TAXONOMY } from '../data/muscleTaxonomy';
-import { DAYS_OF_WEEK, WORKOUT_PROGRAMS } from '../data/programs';
+import { DAYS_OF_WEEK, WORKOUT_PROGRAMS, buildInitialScheduleFromProgram, scaleProgramForDifficulty } from '../data/programs';
+import { CATEGORY_PROGRAM_TEMPLATES, WORKOUT_CATEGORIES } from '../data/workoutCategories';
 import { getTodayDayOfWeek } from '../db/database';
 import {
   AppScreen,
@@ -53,9 +54,12 @@ import {
   GoalFilterTag,
   MajorMuscleCategory,
   MuscleId,
+  ProgramCategoryId,
   ScheduledExercise,
   WorkoutDaySchedule,
+  WorkoutProgram,
 } from '../types/fitness';
+import { adaptWeekScheduleToEquipment } from '../utils/equipmentAdapter';
 import { formatDistance, formatWeight } from '../utils/fitnessMath';
 import {
   analyzeExerciseProgression,
@@ -774,77 +778,251 @@ export const WorkoutsCalendarScreen: React.FC = () => {
 };
 
 export const WorkoutProgramsScreen: React.FC = () => {
-  const { settings, applyProgram, setScreen, navigateTab } = useFitness();
+  const { profile, settings, applyWeeklySchedules, setScreen, navigateTab } = useFitness();
   const [appliedId, setAppliedId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<'all' | ProgramCategoryId>('all');
+  const defaultDifficulty: 'Beginner' | 'Intermediate' | 'Advanced' =
+    profile?.experience === 'beginner'
+      ? 'Beginner'
+      : profile?.experience === 'advanced'
+      ? 'Advanced'
+      : 'Intermediate';
+  const [targetDifficulty, setTargetDifficulty] = useState<'Beginner' | 'Intermediate' | 'Advanced'>(
+    defaultDifficulty
+  );
+  const [adaptEquipment, setAdaptEquipment] = useState<boolean>(true);
+  const [expandedProgId, setExpandedProgId] = useState<string | null>(null);
 
-  const handleApply = async (progId: string) => {
-    const found = WORKOUT_PROGRAMS.find((p) => p.id === progId);
-    if (!found) return;
-    await applyProgram(found);
-    setAppliedId(progId);
+  const userEquipment = useMemo(
+    () => (profile?.equipment && profile.equipment.length > 0 ? profile.equipment : ['Bodyweight Only']),
+    [profile?.equipment]
+  );
+
+  const allTemplates = useMemo(() => {
+    const categoryBacked: Array<
+      WorkoutProgram & { categoryId?: ProgramCategoryId; categoryTitle?: string; focusTags?: string[] }
+    > = CATEGORY_PROGRAM_TEMPLATES.map((p) => p);
+    const classic: Array<
+      WorkoutProgram & { categoryId?: ProgramCategoryId; categoryTitle?: string; focusTags?: string[] }
+    > = WORKOUT_PROGRAMS.map((p) => ({
+      ...p,
+      categoryId:
+        p.id === 'prog-fat-loss'
+          ? 'fat_loss'
+          : p.id === 'prog-calisthenics'
+          ? 'calisthenics'
+          : p.id === 'prog-mobility'
+          ? 'flexibility_mobility'
+          : 'muscle_building',
+      categoryTitle: p.goalLabel || 'Classic Split',
+    }));
+    return [...categoryBacked, ...classic];
+  }, []);
+
+  const visiblePrograms = useMemo(() => {
+    if (selectedCategory === 'all') return allTemplates;
+    return allTemplates.filter((p) => p.categoryId === selectedCategory);
+  }, [allTemplates, selectedCategory]);
+
+  const activeCategoryMeta = useMemo(
+    () => WORKOUT_CATEGORIES.find((c) => c.id === selectedCategory) || null,
+    [selectedCategory]
+  );
+
+  const handleApply = async (prog: WorkoutProgram) => {
+    const scaled = scaleProgramForDifficulty(prog, targetDifficulty);
+    const baseSchedules = buildInitialScheduleFromProgram(scaled);
+    const finalSchedules = adaptEquipment
+      ? adaptWeekScheduleToEquipment(baseSchedules, userEquipment).schedules
+      : baseSchedules;
+
+    await applyWeeklySchedules(finalSchedules, prog.id);
+    setAppliedId(prog.id);
     setTimeout(() => {
       navigateTab('workouts');
-    }, 500);
+    }, 550);
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigateTab('workouts')}
-          aria-label="Back to workouts"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Suggested Plans</p>
-          <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
-            Workout Programs
-          </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTab('workouts')}
+            aria-label="Back to workouts"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <p className="text-xs text-[#1769FF] font-semibold">
+              9 Complete Training Categories (A–I)
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#101828] dark:text-white">
+              Workout Programs & Splits
+            </h1>
+          </div>
+        </div>
+
+        {/* Difficulty Switcher */}
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start sm:self-auto">
+          {(['Beginner', 'Intermediate', 'Advanced'] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => setTargetDifficulty(lvl)}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition ${
+                targetDifficulty === lvl
+                  ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {lvl}
+            </button>
+          ))}
         </div>
       </div>
 
+      {/* Category Filter Strip (A-I) */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('all')}
+            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+              selectedCategory === 'all'
+                ? 'bg-[#1769FF] text-white'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            All Categories ({allTemplates.length})
+          </button>
+          {WORKOUT_CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+                selectedCategory === cat.id
+                  ? 'bg-[#1769FF] text-white'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {cat.code}. {cat.title}
+            </button>
+          ))}
+        </div>
+
+        {/* Category Overview + Equipment Adaptation Toggle */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#1769FF]">
+              {activeCategoryMeta
+                ? `${activeCategoryMeta.code}. ${activeCategoryMeta.title}`
+                : 'All Goals & Modalities'}
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+              {activeCategoryMeta
+                ? activeCategoryMeta.subtitle
+                : 'Structured 7-day schedules with Warm-Up, Main Training, Cool-Down, and Recovery Days.'}
+            </p>
+            {activeCategoryMeta && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Includes: {activeCategoryMeta.subcategories.join(' · ')}
+              </p>
+            )}
+          </div>
+
+          <label className="flex items-center gap-2 shrink-0 cursor-pointer bg-slate-50 dark:bg-slate-950 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800">
+            <input
+              type="checkbox"
+              checked={adaptEquipment}
+              onChange={(e) => setAdaptEquipment(e.target.checked)}
+              className="w-4 h-4 accent-[#1769FF]"
+            />
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Adapt to my gear ({userEquipment.length === 1 ? userEquipment[0] : `${userEquipment.length} selected`})
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {/* Program Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {WORKOUT_PROGRAMS.map((prog) => {
+        {visiblePrograms.map((prog) => {
           const isCurrent = settings.activeProgramId === prog.id;
           const justApplied = appliedId === prog.id;
+          const isExpanded = expandedProgId === prog.id;
+          const scaledPreview = scaleProgramForDifficulty(prog, targetDifficulty);
+
           return (
             <div
               key={prog.id}
               className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col justify-between"
             >
               <div>
-                <div className="h-44 w-full bg-slate-200 dark:bg-slate-800 relative">
+                <div className="h-40 w-full bg-slate-200 dark:bg-slate-800 relative">
                   <img
                     src={prog.imageUrl}
                     alt={prog.name}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
                   <div className="absolute bottom-3 left-4 right-4 text-white">
                     <span className="text-[11px] font-medium text-blue-200">
-                      {prog.goalLabel} · {prog.daysPerWeek} days/week
+                      {prog.categoryTitle || prog.goalLabel} · {prog.daysPerWeek} days/wk
                     </span>
-                    <h2 className="font-display text-xl font-bold">{prog.name}</h2>
+                    <h2 className="font-display text-lg font-bold leading-snug">{prog.name}</h2>
                   </div>
                 </div>
-                <div className="p-4">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Difficulty: {prog.difficulty}
-                  </p>
-                  <p className="mt-2 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                <div className="p-4 space-y-2.5">
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Applying as <span className="text-[#1769FF] font-semibold">{targetDifficulty}</span> · Warm-up + Cool-down included
+                  </div>
+                  <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                     {prog.description}
                   </p>
+                  {prog.focusTags && prog.focusTags.length > 0 && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {prog.focusTags.join(' · ')}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setExpandedProgId(isExpanded ? null : prog.id)}
+                    className="text-xs font-semibold text-[#1769FF] hover:underline pt-1"
+                  >
+                    {isExpanded ? 'Hide 7-Day Preview' : 'Preview 7-Day Schedule'}
+                  </button>
+
+                  {isExpanded && (
+                    <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-xs">
+                      {scaledPreview.days.map((d) => (
+                        <div
+                          key={d.dayOfWeek}
+                          className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300"
+                        >
+                          <span className="font-semibold w-10 shrink-0 text-slate-500 dark:text-slate-400">
+                            {d.dayOfWeek.slice(0, 3)}
+                          </span>
+                          <span className="flex-1 truncate">{d.title}</span>
+                          <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                            {d.isRecoveryDay ? 'Recovery' : `${d.exercises.length} ex · ${d.durationMinutes}m`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="px-4 pb-4">
                 <button
                   type="button"
-                  onClick={() => handleApply(prog.id)}
+                  onClick={() => handleApply(prog)}
                   className={`w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition ${
                     justApplied
                       ? 'bg-[#16A34A] text-white'
@@ -856,10 +1034,10 @@ export const WorkoutProgramsScreen: React.FC = () => {
                   {justApplied ? (
                     <>
                       <Check className="w-4 h-4" />
-                      <span>Applied to Calendar</span>
+                      <span>Applied to Weekly Planner</span>
                     </>
                   ) : isCurrent ? (
-                    <span>Re-apply Active Program</span>
+                    <span>Re-apply ({targetDifficulty})</span>
                   ) : (
                     <span>Apply 7-Day Program</span>
                   )}
@@ -873,10 +1051,10 @@ export const WorkoutProgramsScreen: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="font-semibold text-sm text-[#101828] dark:text-white">
-            Want a split generated specifically for your equipment & goal?
+            Want a custom split built around your exact equipment & schedule?
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Choose from 11 goal-matched archetypes in the adaptive Workout Plan Generator.
+            Choose from goal-matched archetypes or AI workout generation anytime.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -164,13 +164,12 @@ export const OnboardingScreen: React.FC = () => {
 
 const EQUIPMENT_OPTIONS = [
   'Bodyweight Only',
-  'Pull-Up Bar',
   'Dumbbells',
+  'Barbells',
   'Resistance Bands',
-  'Exercise Mat',
-  'Jump Rope',
-  'Stationary Bike',
-  'Dip Station',
+  'Pull-Up Bar',
+  'Gym Machines',
+  'Complete Gym Equipment',
 ];
 
 export const ProfileSetupScreen: React.FC<{ isEditing?: boolean }> = ({ isEditing = false }) => {

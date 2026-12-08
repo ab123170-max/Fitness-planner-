@@ -158,6 +158,7 @@ export interface Exercise {
   harderVariation: string;
   harderExerciseId?: string;
   caloriesPerMinute: number;
+  metValue?: number;
   isCompound?: boolean;
 }
 
@@ -167,17 +168,33 @@ export interface ScheduledExercise {
   sets: number;
   reps: string;
   restSeconds: number;
+  phase?: 'warmup' | 'main' | 'cooldown';
 }
+
+export type ProgramCategoryId =
+  | 'fat_loss'
+  | 'muscle_building'
+  | 'calisthenics'
+  | 'strength_powerlifting'
+  | 'core_abs'
+  | 'flexibility_mobility'
+  | 'cardio_endurance'
+  | 'functional_fitness'
+  | 'individual_muscle';
 
 export interface WorkoutDaySchedule {
   id: DayOfWeek;
   dayOfWeek: DayOfWeek;
   title: string;
+  category?: ProgramCategoryId;
+  categoryLabel?: string;
   muscleGroups: string[];
   durationMinutes: number;
   difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   isRecoveryDay: boolean;
+  warmupExercises?: ScheduledExercise[];
   exercises: ScheduledExercise[];
+  cooldownExercises?: ScheduledExercise[];
   updatedAt: string;
 }
 
@@ -254,6 +271,9 @@ export interface ExerciseRecord {
   goodForm?: boolean;
   rpe?: number;
   status?: 'completed' | 'skipped';
+  activeDurationSeconds?: number;
+  estimatedCalories?: number;
+  modality?: 'strength' | 'cardio' | 'calisthenics' | 'mobility';
 }
 
 export interface CompletedExerciseLog {
@@ -264,6 +284,9 @@ export interface CompletedExerciseLog {
   reps: string;
   weightKg?: number;
   durationSeconds?: number;
+  activeDurationSeconds?: number;
+  estimatedCalories?: number;
+  modality?: 'strength' | 'cardio' | 'calisthenics' | 'mobility';
   distanceKm?: number;
   restSeconds?: number;
   goodForm?: boolean;
@@ -276,7 +299,9 @@ export interface CompletedWorkout {
   date: string;
   dayOfWeek: DayOfWeek;
   title: string;
+  category?: ProgramCategoryId | string;
   durationSeconds: number;
+  activeDurationSeconds?: number;
   caloriesBurned: number;
   completionPercentage: number;
   exercises: CompletedExerciseLog[];
@@ -456,6 +481,7 @@ export interface AppSettings {
   notificationsEnabled: boolean;
   vibrationEnabled?: boolean;
   dailyStepGoal?: number;
+  dailyBurnTargetKcal?: number;
   nutritionTargets?: NutritionTargets;
   reminders: ReminderItem[];
   lastBackupAt?: string;
@@ -639,6 +665,9 @@ export type AppScreen =
   | { type: 'reminders' }
   | { type: 'settings_backup' }
   | { type: 'unit_converter' }
+  | { type: 'calorie_analytics' }
+  | { type: 'exercise_progress'; initialExerciseId?: string }
+  | { type: 'workout_history' }
   | {
       type: 'live_training';
       exerciseId: string;

@@ -1,9 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   ArrowLeft,
+  BedDouble,
   Check,
+  Play,
   Send,
   Sparkles,
+  TrendingUp,
   WifiOff,
 } from 'lucide-react';
 import { useFitness } from '../context/FitnessContext';
@@ -12,6 +17,7 @@ import { DAYS_OF_WEEK, WORKOUT_PROGRAMS, buildInitialScheduleFromProgram } from 
 import { putMany } from '../db/database';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { DayOfWeek, WorkoutDaySchedule } from '../types/fitness';
+import { generateLocalCoachInsights } from '../utils/aiCoachEngine';
 import { GOAL_LABELS } from '../utils/fitnessMath';
 
 interface ChatMessage {
@@ -83,9 +89,30 @@ function useRealUserCoachContext() {
 }
 
 export const AICoachScreen: React.FC = () => {
-  const { profile, completedWorkouts, setScreen } = useFitness();
+  const {
+    profile,
+    schedules,
+    completedWorkouts,
+    exerciseRecords,
+    cardioRecords,
+    sleepRecoveryLogs,
+    setScreen,
+  } = useFitness();
   const isOnline = useOnlineStatus();
   const coachContext = useRealUserCoachContext();
+
+  const insights = useMemo(
+    () =>
+      generateLocalCoachInsights({
+        profile,
+        schedules,
+        completedWorkouts,
+        exerciseRecords,
+        cardioRecords,
+        sleepRecoveryLogs,
+      }),
+    [profile, schedules, completedWorkouts, exerciseRecords, cardioRecords, sleepRecoveryLogs]
+  );
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -185,10 +212,147 @@ export const AICoachScreen: React.FC = () => {
         <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-3.5 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
           <WifiOff className="w-4 h-4 shrink-0" />
           <span>
-            You are offline. AI Coach chat requires internet, while your Workout Planner, Timers,
-            and Exercise Library work 100% offline.
+            Offline mode active. On-device Coach Insights, Plateau Detection, and the Workout
+            Generator work 100% offline; conversational chat resumes when internet reconnects.
           </span>
         </div>
+      )}
+
+      {/* On-Device Intelligent Coaching Panel (Works 100% Offline) */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#1769FF] flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5" />
+              <span>Recommended Next Workout</span>
+            </span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              {insights.nextWorkoutDay}
+            </span>
+          </div>
+          <h2 className="font-display text-lg font-bold text-[#101828] dark:text-white">
+            {insights.nextWorkoutTitle}
+          </h2>
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {insights.nextWorkoutReason}
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() =>
+                setScreen({ type: 'active_workout', dayOfWeek: insights.nextWorkoutDay })
+              }
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#1769FF] text-white text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Start Workout</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setScreen({ type: 'daily_workout', dayOfWeek: insights.nextWorkoutDay })
+              }
+              className="min-h-[38px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              Preview Plan
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`text-xs font-semibold flex items-center gap-1.5 ${
+                insights.recoveryAdvice.status === 'rest_recommended'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : insights.recoveryAdvice.status === 'caution'
+                  ? 'text-[#1769FF]'
+                  : 'text-[#16A34A]'
+              }`}
+            >
+              <BedDouble className="w-3.5 h-3.5" />
+              <span>Recovery & Intensity Guidance</span>
+            </span>
+          </div>
+          <div className="font-semibold text-sm text-[#101828] dark:text-white">
+            {insights.recoveryAdvice.headline}
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {insights.recoveryAdvice.detail}
+          </p>
+          <p className="text-xs font-medium text-[#1769FF]">
+            Intensity cue: {insights.intensityAdjustment}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            {insights.weeklyMomentumSummary}
+          </p>
+        </div>
+      </section>
+
+      {(insights.plateaus.length > 0 || insights.overloadQueue.length > 0) && (
+        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+          {insights.plateaus.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Plateau Alerts Detected</span>
+              </div>
+              {insights.plateaus.map((pl) => (
+                <div
+                  key={pl.exerciseId}
+                  className="text-xs text-slate-700 dark:text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 py-1.5 border-b last:border-b-0 border-slate-100 dark:border-slate-800"
+                >
+                  <div>
+                    <span className="font-semibold text-[#101828] dark:text-white">
+                      {pl.exerciseName}
+                    </span>{' '}
+                    — {pl.suggestion}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setScreen({ type: 'exercise_progress', initialExerciseId: pl.exerciseId })
+                    }
+                    className="text-xs font-semibold text-[#1769FF] hover:underline shrink-0 text-left"
+                  >
+                    Inspect Trend
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {insights.overloadQueue.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-[#16A34A] flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5" />
+                <span>Progressive Overload Ready</span>
+              </div>
+              {insights.overloadQueue.map((ov) => (
+                <div
+                  key={ov.exerciseId}
+                  className="text-xs text-slate-700 dark:text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5"
+                >
+                  <div>
+                    <span className="font-semibold text-[#101828] dark:text-white">
+                      {ov.exerciseName}
+                    </span>{' '}
+                    — {ov.recommendation}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setScreen({ type: 'exercise_progress', initialExerciseId: ov.exerciseId })
+                    }
+                    className="text-xs font-semibold text-[#1769FF] hover:underline shrink-0 text-left"
+                  >
+                    View Chart
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {/* Quick Prompts */}

@@ -34,6 +34,7 @@ import {
   calculateRecommendedWeightKg,
   ExerciseProgressionFeedback,
 } from '../utils/progressionEngine';
+import { estimateExerciseCalories } from '../utils/calorieEngine';
 
 interface ExerciseSessionMetrics {
   reps: string;
@@ -49,6 +50,7 @@ interface PersistedDraft {
   elapsedSeconds: number;
   currentIdx: number;
   completedSetsMap: Record<string, number>;
+  exerciseActiveMap?: Record<string, number>;
   skippedIds: string[];
   metricsMap: Record<string, ExerciseSessionMetrics>;
   replacedMap: Record<string, string>; // instanceId -> replacement exerciseId
@@ -76,6 +78,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [completedSetsMap, setCompletedSetsMap] = useState<Record<string, number>>({});
+  const [exerciseActiveMap, setExerciseActiveMap] = useState<Record<string, number>>({});
   const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
   const [metricsMap, setMetricsMap] = useState<Record<string, ExerciseSessionMetrics>>({});
   const [replacedMap, setReplacedMap] = useState<Record<string, string>>({});
@@ -90,8 +93,10 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   const [restInitial, setRestInitial] = useState<number>(60);
   const [finishedSummary, setFinishedSummary] = useState<{
     durationSeconds: number;
+    activeDurationSeconds: number;
     caloriesBurned: number;
     completionPercentage: number;
+    exerciseCalories: Array<{ name: string; sets: number; activeSec: number; kcal: number }>;
     progressionReport: ExerciseProgressionFeedback[];
   } | null>(null);
 
@@ -106,6 +111,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
         if (typeof parsed.elapsedSeconds === 'number') setElapsedSeconds(parsed.elapsedSeconds);
         if (typeof parsed.currentIdx === 'number') setCurrentIdx(parsed.currentIdx);
         if (parsed.completedSetsMap) setCompletedSetsMap(parsed.completedSetsMap);
+        if (parsed.exerciseActiveMap) setExerciseActiveMap(parsed.exerciseActiveMap);
         if (Array.isArray(parsed.skippedIds)) setSkippedIds(new Set(parsed.skippedIds));
         if (parsed.metricsMap) setMetricsMap(parsed.metricsMap);
         if (parsed.replacedMap) setReplacedMap(parsed.replacedMap);
@@ -126,6 +132,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
         elapsedSeconds,
         currentIdx,
         completedSetsMap,
+        exerciseActiveMap,
         skippedIds: Array.from(skippedIds),
         metricsMap,
         replacedMap,
@@ -140,6 +147,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     elapsedSeconds,
     currentIdx,
     completedSetsMap,
+    exerciseActiveMap,
     skippedIds,
     metricsMap,
     replacedMap,
@@ -148,7 +156,12 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
   const items = useMemo(() => {
     if (!workoutDay) return [];
-    return workoutDay.exercises
+    const combined = [
+      ...(workoutDay.warmupExercises || []),
+      ...workoutDay.exercises,
+      ...(workoutDay.cooldownExercises || []),
+    ];
+    return combined
       .map((scheduled) => {
         const effectiveId = replacedMap[scheduled.instanceId] || scheduled.exerciseId;
         return {
@@ -159,14 +172,21 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
       .filter((x) => Boolean(x.exercise));
   }, [workoutDay, replacedMap]);
 
-  // Total workout clock
+  // Total workout clock + active per-exercise clock (excluding rest periods)
   useEffect(() => {
     if (!started || paused || finishedSummary) return;
+    const activeInstanceId = items[Math.min(currentIdx, Math.max(0, items.length - 1))]?.scheduled.instanceId;
     const id = window.setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
+      if (restRemaining === null && activeInstanceId) {
+        setExerciseActiveMap((prev) => ({
+          ...prev,
+          [activeInstanceId]: (prev[activeInstanceId] ?? 0) + 1,
+        }));
+      }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [started, paused, finishedSummary]);
+  }, [started, paused, finishedSummary, restRemaining, currentIdx, items]);
 
   // Rest countdown clock
   useEffect(() => {
@@ -251,6 +271,58 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
       },
     }));
   };
+
+  const bodyWeightKg = profile?.weightKg || 72;
+  const currentActiveTimerSec = exerciseActiveMap[activeInstId] ?? 0;
+
+  // Live calorie calculation per exercise & sum across entire session (strictly excluding rest)
+  const liveCalorieSummary = useMemo(() => {
+    let totalBurn = 0;
+    let currentBurn = 0;
+    let totalActiveSec = 0;
+
+    items.forEach((it) => {
+      const id = it.scheduled.instanceId;
+      const doneSets = completedSetsMap[id] ?? 0;
+      const activeClock = exerciseActiveMap[id] ?? 0;
+      const m = metricsMap[id];
+      const weightNum = m?.weightInput ? Number(m.weightInput) : 0;
+      const loadKg = weightNum > 0 ? weightToKg(weightNum, settings.weightUnit) : undefined;
+      const manualSec = m?.durationSecondsInput ? Number(m.durationSecondsInput) : 0;
+      const distNum = m?.distanceInput ? Number(m.distanceInput) : 0;
+      const distanceKm = distNum > 0 ? distanceToKm(distNum, settings.distanceUnit) : undefined;
+
+      // Only count calories for completed sets or active clock running on current exercise
+      const est = estimateExerciseCalories({
+        exercise: it.exercise,
+        weightKg: bodyWeightKg,
+        setsCompleted: doneSets,
+        reps: m?.reps || it.scheduled.reps,
+        loadKg,
+        activeDurationSeconds:
+          manualSec > 0 ? manualSec : doneSets > 0 ? activeClock || undefined : id === activeInstId && started ? activeClock : 0,
+        distanceKm,
+      });
+
+      totalBurn += est.estimatedCalories;
+      totalActiveSec += est.activeDurationSeconds;
+      if (id === activeInstId) {
+        currentBurn = est.estimatedCalories;
+      }
+    });
+
+    return { totalBurn, currentBurn, totalActiveSec };
+  }, [
+    items,
+    completedSetsMap,
+    exerciseActiveMap,
+    metricsMap,
+    settings.weightUnit,
+    settings.distanceUnit,
+    bodyWeightKg,
+    activeInstId,
+    started,
+  ]);
 
   const totalTargetSets = items.reduce((sum, it) => sum + it.scheduled.sets, 0);
   const totalCompletedSets = items.reduce(
@@ -400,20 +472,40 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           : fallbackWeightKg;
 
       const durationNum = m?.durationSecondsInput ? Number(m.durationSecondsInput) : 0;
+      const timerActiveSec = exerciseActiveMap[instId] ?? 0;
       const distanceNum = m?.distanceInput ? Number(m.distanceInput) : 0;
+      const resolvedDistanceKm =
+        distanceNum > 0
+          ? Number(distanceToKm(distanceNum, settings.distanceUnit).toFixed(3))
+          : undefined;
+      const repsLabel = m?.reps?.trim() || it.scheduled.reps;
+
+      const calc =
+        doneSets > 0
+          ? estimateExerciseCalories({
+              exercise: it.exercise,
+              weightKg: bodyWeightKg,
+              setsCompleted: doneSets,
+              reps: repsLabel,
+              loadKg: resolvedWeightKg,
+              activeDurationSeconds:
+                durationNum > 0 ? Math.round(durationNum) : timerActiveSec > 0 ? timerActiveSec : undefined,
+              distanceKm: resolvedDistanceKm,
+            })
+          : { estimatedCalories: 0, activeDurationSeconds: 0, modality: 'strength' as const };
 
       return {
         exerciseId: it.exercise!.id,
         exerciseName: it.exercise!.name,
         targetSets: it.scheduled.sets,
         completedSets: doneSets,
-        reps: m?.reps?.trim() || it.scheduled.reps,
+        reps: repsLabel,
         weightKg: resolvedWeightKg,
         durationSeconds: durationNum > 0 ? Math.round(durationNum) : undefined,
-        distanceKm:
-          distanceNum > 0
-            ? Number(distanceToKm(distanceNum, settings.distanceUnit).toFixed(3))
-            : undefined,
+        activeDurationSeconds: calc.activeDurationSeconds,
+        estimatedCalories: calc.estimatedCalories,
+        modality: calc.modality,
+        distanceKm: resolvedDistanceKm,
         restSeconds: m?.restSecondsInput ?? it.scheduled.restSeconds,
         goodForm: m?.goodForm ?? true,
         skipped: skippedIds.has(instId) && doneSets === 0,
@@ -423,17 +515,21 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     const completionPct =
       totalTargetSets > 0 ? Math.round((totalCompletedSets / totalTargetSets) * 100) : 100;
 
-    const avgCalsPerMin =
-      items.reduce((sum, it) => sum + (it.exercise?.caloriesPerMinute || 6), 0) / items.length;
-    const weightFactor = profile?.weightKg ? profile.weightKg / 70 : 1;
-    const activeMinutes = Math.max(
-      1,
-      Math.round(elapsedSeconds / 60) || Math.round(totalCompletedSets * 1.5)
+    // Session total strictly equals sum of individual exercise calories (no rest-time counting)
+    const caloriesBurned = logs.reduce((sum, l) => sum + (l.estimatedCalories || 0), 0);
+    const activeDurationSeconds = logs.reduce(
+      (sum, l) => sum + (l.activeDurationSeconds || 0),
+      0
     );
-    const caloriesBurned = Math.max(
-      15,
-      Math.round(avgCalsPerMin * activeMinutes * weightFactor * Math.max(0.4, completionPct / 100))
-    );
+
+    const exerciseCalories = logs
+      .filter((l) => !l.skipped && l.completedSets > 0)
+      .map((l) => ({
+        name: l.exerciseName,
+        sets: l.completedSets,
+        activeSec: l.activeDurationSeconds || 0,
+        kcal: l.estimatedCalories || 0,
+      }));
 
     const progressionReport: ExerciseProgressionFeedback[] = logs
       .filter((l) => !l.skipped && l.completedSets > 0)
@@ -460,7 +556,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
       date: nowIso,
       dayOfWeek,
       title: workoutDay.title,
+      category: workoutDay.category || workoutDay.categoryLabel,
       durationSeconds: elapsedSeconds,
+      activeDurationSeconds,
       caloriesBurned,
       completionPercentage: completionPct,
       exercises: logs,
@@ -474,8 +572,10 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
     setFinishedSummary({
       durationSeconds: elapsedSeconds,
+      activeDurationSeconds,
       caloriesBurned,
       completionPercentage: completionPct,
+      exerciseCalories,
       progressionReport,
     });
   };
@@ -499,14 +599,16 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
             <div className="font-mono-num text-xl font-bold">
               {formatDuration(finishedSummary.durationSeconds)}
             </div>
-            <div className="text-[11px] text-slate-500">Duration</div>
+            <div className="text-[11px] text-slate-500">
+              Total ({formatDuration(finishedSummary.activeDurationSeconds)} active)
+            </div>
           </div>
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3">
-            <div className="font-mono-num text-xl font-bold">
+            <div className="font-mono-num text-xl font-bold text-[#F97316]">
               {energyFromKcal(finishedSummary.caloriesBurned, settings.energyUnit)}
             </div>
             <div className="text-[11px] text-slate-500">
-              Est. {settings.energyUnit} burned
+              Est. {settings.energyUnit} (no rest)
             </div>
           </div>
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3">
@@ -516,6 +618,26 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
             <div className="text-[11px] text-slate-500">Completed</div>
           </div>
         </div>
+
+        {finishedSummary.exerciseCalories.length > 0 && (
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-2 text-left">
+            <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Per-Exercise Estimated Calorie Breakdown
+            </div>
+            <div className="divide-y divide-slate-200/60 dark:divide-slate-800 max-h-40 overflow-y-auto">
+              {finishedSummary.exerciseCalories.map((row, idx) => (
+                <div key={`${row.name}-${idx}`} className="py-1.5 flex items-center justify-between text-xs">
+                  <span className="font-medium text-[#101828] dark:text-white">
+                    {row.name} ({row.sets} sets)
+                  </span>
+                  <span className="font-mono-num font-bold text-[#F97316]">
+                    Est. {energyFromKcal(row.kcal, settings.energyUnit)} {settings.energyUnit}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {finishedSummary.progressionReport.length > 0 && (
           <div className="space-y-2.5 text-left">
@@ -609,7 +731,11 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
             <span className="font-mono-num text-[#1769FF] font-semibold">
               {liveCompletionPct}% done
             </span>{' '}
-            · {workoutDay.title}
+            ·{' '}
+            <span className="font-mono-num text-[#F97316] font-semibold">
+              Est. {energyFromKcal(liveCalorieSummary.totalBurn, settings.energyUnit)}{' '}
+              {settings.energyUnit}
+            </span>
           </p>
           <div className="font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
             {formatDuration(elapsedSeconds)}
@@ -623,6 +749,30 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
         >
           Finish
         </button>
+      </div>
+
+      {/* Live Per-Exercise Timer & Calorie Burn Strip */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5">
+          <div className="text-[11px] text-slate-500">Exercise Active Time</div>
+          <div className="font-mono-num text-base font-bold text-[#101828] dark:text-white">
+            {formatDuration(currentActiveTimerSec)}
+          </div>
+        </div>
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5">
+          <div className="text-[11px] text-slate-500">This Exercise Burn</div>
+          <div className="font-mono-num text-base font-bold text-[#F97316]">
+            Est. {energyFromKcal(liveCalorieSummary.currentBurn, settings.energyUnit)}{' '}
+            {settings.energyUnit}
+          </div>
+        </div>
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5">
+          <div className="text-[11px] text-slate-500">Session Total Burn</div>
+          <div className="font-mono-num text-base font-bold text-[#16A34A]">
+            Est. {energyFromKcal(liveCalorieSummary.totalBurn, settings.energyUnit)}{' '}
+            {settings.energyUnit}
+          </div>
+        </div>
       </div>
 
       {/* Draft Restored Banner */}
@@ -997,6 +1147,31 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           )}
         </div>
       </div>
+
+      {/* Next Exercise Preview Card */}
+      {safeIdx < items.length - 1 && items[safeIdx + 1]?.exercise && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-[#1769FF]">
+              Next Up ({items[safeIdx + 1].scheduled.phase === 'cooldown' ? 'Cool-Down' : `Exercise ${safeIdx + 2}`})
+            </div>
+            <div className="font-semibold text-sm text-[#101828] dark:text-white truncate">
+              {items[safeIdx + 1].exercise!.name}
+            </div>
+            <div className="text-xs text-slate-500 tabular-nums">
+              {items[safeIdx + 1].scheduled.sets} sets × {items[safeIdx + 1].scheduled.reps} ·{' '}
+              {items[safeIdx + 1].exercise!.primaryMuscle}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCurrentIdx(safeIdx + 1)}
+            className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold shrink-0"
+          >
+            Jump Next
+          </button>
+        </div>
+      )}
 
       {/* Exercise Queue Strip */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">

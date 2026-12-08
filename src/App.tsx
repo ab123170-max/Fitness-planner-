@@ -9,7 +9,9 @@ import {
   PlankTrainerScreen,
   PushUpTrainerScreen,
 } from './screens/CalisthenicsTrainers';
+import { CalorieAnalyticsScreen } from './screens/CalorieAnalyticsScreen';
 import { DailyWorkoutScreen } from './screens/DailyWorkoutScreen';
+import { ExerciseProgressScreen } from './screens/ExerciseProgressScreen';
 import { FitnessTestsScreen } from './screens/FitnessTestsScreen';
 import { GymMachinesHubScreen } from './screens/GymMachinesHubScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -35,6 +37,7 @@ import {
 import { RecoveryTrackerScreen } from './screens/RecoveryTrackerScreen';
 import { SmartWorkoutBuilderScreen } from './screens/SmartWorkoutBuilderScreen';
 import { UnitConverterScreen } from './screens/UnitConverterScreen';
+import { WorkoutHistoryScreen } from './screens/WorkoutHistoryScreen';
 import {
   ExerciseDetailScreen,
   ExerciseLibraryScreen,
@@ -157,6 +160,12 @@ const ScreenRouter: React.FC = () => {
         return <SettingsBackupScreen />;
       case 'unit_converter':
         return <UnitConverterScreen />;
+      case 'calorie_analytics':
+        return <CalorieAnalyticsScreen />;
+      case 'exercise_progress':
+        return <ExerciseProgressScreen initialExerciseId={screen.initialExerciseId} />;
+      case 'workout_history':
+        return <WorkoutHistoryScreen />;
       case 'live_training':
         return (
           <LiveTrainingScreen
