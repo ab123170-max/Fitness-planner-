@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Footprints,
   Pause,
   Play,
   RotateCcw,
@@ -875,6 +876,14 @@ export const CardioTrackerScreen: React.FC = () => {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'pedometer' })}
+            className="min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5"
+          >
+            <Footprints className="w-3.5 h-3.5 text-[#16A34A]" />
+            <span>Steps</span>
+          </button>
           <button
             type="button"
             onClick={() => setScreen({ type: 'unit_converter' })}

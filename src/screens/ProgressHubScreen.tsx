@@ -1,16 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   ArrowLeftRight,
   Award,
   Camera,
   Check,
   ChevronRight,
+  Clock,
+  Flame,
+  Footprints,
   Info,
+  Moon,
   Plus,
   Ruler,
   Scale,
   Trash2,
+  TrendingUp,
+  Trophy,
+  Utensils,
 } from 'lucide-react';
 import {
   Bar,
@@ -28,6 +36,7 @@ import { DAYS_OF_WEEK } from '../data/programs';
 import { BodyMeasurementUnit, HeightUnit, WeightUnit } from '../types/fitness';
 import {
   calculateBMI,
+  calculateWorkoutStreak,
   cmToFeetInches,
   feetInchesToCm,
   formatHeight,
@@ -37,9 +46,17 @@ import {
   heightFromCm,
   lengthFromCm,
   lengthToCm,
+  toLocalDateKey,
   weightFromKg,
   weightToKg,
 } from '../utils/fitnessMath';
+import {
+  analyzeExerciseProgression,
+  analyzeMuscleRecovery,
+  calculateBodyFatUSNavy,
+  computeTotalRepsFromWorkouts,
+  getPersonalRecords,
+} from '../utils/progressionEngine';
 
 function heightToCm(value: number, unit: HeightUnit): number {
   if (unit === 'm') return value * 100;
@@ -48,46 +65,180 @@ function heightToCm(value: number, unit: HeightUnit): number {
   return value;
 }
 
+function formatTotalHoursMinutes(totalSeconds: number): string {
+  const totalMins = Math.round(totalSeconds / 60);
+  if (totalMins < 60) return `${totalMins}m`;
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+}
+
 export const ProgressDashboardScreen: React.FC = () => {
   const {
     profile,
     settings,
+    schedules,
     completedWorkouts,
     exerciseRecords,
+    machineLogs,
     weightHistory,
+    dailySteps,
+    nutritionLogs,
+    sleepRecoveryLogs,
     milestones,
     progressPhotos,
     setScreen,
   } = useFitness();
+
+  const [chartPeriod, setChartPeriod] = useState<'weekly' | 'monthly'>('weekly');
 
   const { bmi, category } = calculateBMI(
     profile?.weightKg || 0,
     profile?.heightCm || 0
   );
 
-  // Weekly workout frequency chart data (Mon..Sun)
-  const frequencyData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    DAYS_OF_WEEK.forEach((d) => {
-      counts[d] = 0;
-    });
-    completedWorkouts.forEach((w) => {
-      counts[w.dayOfWeek] = (counts[w.dayOfWeek] || 0) + 1;
-    });
-    return DAYS_OF_WEEK.map((d) => ({
-      day: d.slice(0, 3),
-      sessions: counts[d],
-    }));
-  }, [completedWorkouts]);
+  const streak = useMemo(() => calculateWorkoutStreak(completedWorkouts), [completedWorkouts]);
+  const { totalSets, totalReps } = useMemo(
+    () => computeTotalRepsFromWorkouts(completedWorkouts),
+    [completedWorkouts]
+  );
+  const totalTrainingSeconds = useMemo(
+    () => completedWorkouts.reduce((sum, w) => sum + w.durationSeconds, 0),
+    [completedWorkouts]
+  );
 
-  // Strength progression (total sets completed over recent workouts)
-  const strengthData = useMemo(() => {
-    return completedWorkouts.slice(-8).map((w, idx) => ({
-      label: `S${idx + 1}`,
-      sets: w.exercises.reduce((sum, e) => sum + e.completedSets, 0),
-      calories: w.caloriesBurned,
-    }));
-  }, [completedWorkouts]);
+  const activeScheduleDays = useMemo(
+    () => schedules.filter((s) => !s.isRecoveryDay && s.exercises.length > 0).length || 6,
+    [schedules]
+  );
+
+  const completionMetrics = useMemo(() => {
+    const now = new Date();
+    const day = now.getDay();
+    const diffToMonday = day === 0 ? 6 : day - 1;
+    const monday = new Date(now);
+    monday.setHours(0, 0, 0, 0);
+    monday.setDate(now.getDate() - diffToMonday);
+
+    const monthCutoff = new Date(now);
+    monthCutoff.setDate(now.getDate() - 28);
+    monthCutoff.setHours(0, 0, 0, 0);
+
+    const weekWorkouts = completedWorkouts.filter((w) => new Date(w.date) >= monday);
+    const monthWorkouts = completedWorkouts.filter((w) => new Date(w.date) >= monthCutoff);
+
+    const weekUniqueDays = new Set(weekWorkouts.map((w) => toLocalDateKey(w.date))).size;
+    const monthUniqueDays = new Set(monthWorkouts.map((w) => toLocalDateKey(w.date))).size;
+
+    const weeklyPct = Math.min(100, Math.round((weekUniqueDays / Math.max(1, activeScheduleDays)) * 100));
+    const monthlyPct = Math.min(
+      100,
+      Math.round((monthUniqueDays / Math.max(1, activeScheduleDays * 4)) * 100)
+    );
+
+    return {
+      weekWorkoutsCount: weekWorkouts.length,
+      monthWorkoutsCount: monthWorkouts.length,
+      weeklyPct,
+      monthlyPct,
+    };
+  }, [completedWorkouts, activeScheduleDays]);
+
+  // Weekly (Mon..Sun) vs Monthly (last 4 weeks) chart data
+  const periodChartData = useMemo(() => {
+    if (chartPeriod === 'weekly') {
+      const now = new Date();
+      const day = now.getDay();
+      const diffToMonday = day === 0 ? 6 : day - 1;
+      const monday = new Date(now);
+      monday.setHours(0, 0, 0, 0);
+      monday.setDate(now.getDate() - diffToMonday);
+
+      const thisWeek = completedWorkouts.filter((w) => new Date(w.date) >= monday);
+      const source = thisWeek.length > 0 ? thisWeek : completedWorkouts;
+
+      const byDay: Record<string, { sessions: number; sets: number; calories: number }> = {};
+      DAYS_OF_WEEK.forEach((d) => {
+        byDay[d] = { sessions: 0, sets: 0, calories: 0 };
+      });
+      source.forEach((w) => {
+        const slot = byDay[w.dayOfWeek];
+        if (!slot) return;
+        slot.sessions += 1;
+        slot.sets += w.exercises.reduce((s, e) => s + e.completedSets, 0);
+        slot.calories += w.caloriesBurned;
+      });
+      return DAYS_OF_WEEK.map((d) => ({
+        label: d.slice(0, 3),
+        sessions: byDay[d].sessions,
+        sets: byDay[d].sets,
+        calories: byDay[d].calories,
+      }));
+    }
+
+    // Monthly: rolling 4 seven-day buckets (Wk -3 .. This Wk)
+    const now = new Date();
+    const buckets = [3, 2, 1, 0].map((weeksAgo) => {
+      const end = new Date(now);
+      end.setHours(23, 59, 59, 999);
+      end.setDate(now.getDate() - weeksAgo * 7);
+      const start = new Date(end);
+      start.setDate(end.getDate() - 6);
+      start.setHours(0, 0, 0, 0);
+
+      const slice = completedWorkouts.filter((w) => {
+        const dt = new Date(w.date);
+        return dt >= start && dt <= end;
+      });
+
+      return {
+        label: weeksAgo === 0 ? 'This Wk' : `Wk -${weeksAgo}`,
+        sessions: slice.length,
+        sets: slice.reduce(
+          (sum, w) => sum + w.exercises.reduce((s, e) => s + e.completedSets, 0),
+          0
+        ),
+        calories: slice.reduce((sum, w) => sum + w.caloriesBurned, 0),
+      };
+    });
+    return buckets;
+  }, [completedWorkouts, chartPeriod]);
+
+  // Personal records & latest strength progression feedback
+  const personalRecords = useMemo(
+    () => getPersonalRecords(exerciseRecords, machineLogs).slice(0, 6),
+    [exerciseRecords, machineLogs]
+  );
+
+  const recentImprovements = useMemo(() => {
+    const seen = new Set<string>();
+    const items = [];
+    const descending = [...exerciseRecords]
+      .filter((r) => r.status !== 'skipped' && r.setsCompleted > 0)
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+    for (const r of descending) {
+      if (seen.has(r.exerciseId)) continue;
+      seen.add(r.exerciseId);
+      const fb = analyzeExerciseProgression(r.exerciseId, r, exerciseRecords, sleepRecoveryLogs);
+      if (fb.deltaType !== 'baseline') {
+        items.push(fb);
+      }
+      if (items.length >= 4) break;
+    }
+    return items;
+  }, [exerciseRecords, sleepRecoveryLogs]);
+
+  const recoverySummary = useMemo(
+    () => analyzeMuscleRecovery(completedWorkouts, sleepRecoveryLogs),
+    [completedWorkouts, sleepRecoveryLogs]
+  );
+
+  const todayKey = toLocalDateKey(new Date());
+  const todaySteps = dailySteps.find((s) => s.dateKey === todayKey)?.totalSteps || 0;
+  const todayIntakeKcal = nutritionLogs
+    .filter((l) => l.dateKey === todayKey)
+    .reduce((sum, l) => sum + l.calories, 0);
 
   const unlockedCount = milestones.filter((m) => m.unlocked).length;
 
@@ -96,7 +247,7 @@ export const ProgressDashboardScreen: React.FC = () => {
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Analytics & Body Metrics
+            Analytics, Strength & Body Metrics
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#101828] dark:text-white">
             Progress Tracker
@@ -112,184 +263,325 @@ export const ProgressDashboardScreen: React.FC = () => {
         </button>
       </div>
 
-      {/* Top Quick Cards */}
+      {/* Training Analytics KPI Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Total Workouts</span>
+            <Flame className="w-4 h-4 text-[#F97316]" />
+          </div>
+          <div className="mt-2 font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
+            {completedWorkouts.length}
+          </div>
+          <div className="mt-1 text-xs text-slate-500 tabular-nums">
+            {streak}d streak · {completionMetrics.weeklyPct}% wk
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Training Time</span>
+            <Clock className="w-4 h-4 text-[#1769FF]" />
+          </div>
+          <div className="mt-2 font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
+            {formatTotalHoursMinutes(totalTrainingSeconds)}
+          </div>
+          <div className="mt-1 text-xs text-slate-500 tabular-nums">
+            {completionMetrics.monthlyPct}% monthly adherence
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Volume (Sets / Reps)</span>
+            <TrendingUp className="w-4 h-4 text-[#16A34A]" />
+          </div>
+          <div className="mt-2 font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
+            {totalSets.toLocaleString()}
+          </div>
+          <div className="mt-1 text-xs text-[#16A34A] font-medium tabular-nums">
+            {totalReps.toLocaleString()} total reps logged
+          </div>
+        </div>
+
         <button
           type="button"
           onClick={() => setScreen({ type: 'weight_tracker' })}
           className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-[#1769FF] transition"
         >
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Body Weight</span>
+            <span>Body Weight & BMI</span>
             <Scale className="w-4 h-4 text-[#1769FF]" />
           </div>
           <div className="mt-2 font-mono-num text-2xl font-bold">
             {profile ? formatWeight(profile.weightKg, settings.weightUnit) : '—'}
           </div>
-          <div className="mt-1 text-xs text-[#1769FF] font-medium">
-            {weightHistory.length} entries · Chart
+          <div className="mt-1 text-xs text-[#1769FF] font-medium tabular-nums">
+            BMI {bmi || '—'} · {weightHistory.length} logs
           </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setScreen({ type: 'measurements_tracker' })}
-          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-[#1769FF] transition"
-        >
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>BMI Screening</span>
-            <Ruler className="w-4 h-4 text-[#1769FF]" />
-          </div>
-          <div className="mt-2 font-mono-num text-2xl font-bold">{bmi || '—'}</div>
-          <div className="mt-1 text-xs text-slate-500">{category}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setScreen({ type: 'milestones' })}
-          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-[#1769FF] transition"
-        >
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Milestones</span>
-            <Award className="w-4 h-4 text-[#16A34A]" />
-          </div>
-          <div className="mt-2 font-mono-num text-2xl font-bold">
-            {unlockedCount}/{milestones.length}
-          </div>
-          <div className="mt-1 text-xs text-[#16A34A] font-medium">View badges & goals</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setScreen({ type: 'progress_photos' })}
-          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-[#1769FF] transition"
-        >
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Progress Photos</span>
-            <Camera className="w-4 h-4 text-[#1769FF]" />
-          </div>
-          <div className="mt-2 font-mono-num text-2xl font-bold">
-            {progressPhotos.length}
-          </div>
-          <div className="mt-1 text-xs text-slate-500">Stored locally</div>
         </button>
       </div>
 
-      {/* Explicit BMI Screening Notice */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-start gap-3">
-        <Info className="w-4 h-4 text-[#1769FF] shrink-0 mt-0.5" />
-        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          BMI ({bmi || '—'}) is only a general screening measure based on height and weight, not a
-          direct measurement of body fat or muscle mass. Pair it with waist measurements, strength
-          progression, and energy levels.
-        </p>
-      </div>
+      {/* Interactive Weekly & Monthly Analytics Charts */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-base text-[#101828] dark:text-white">
+              {chartPeriod === 'weekly'
+                ? 'Weekly Frequency & Set Volume'
+                : 'Monthly Training Progression (4 Weeks)'}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {chartPeriod === 'weekly'
+                ? `${completionMetrics.weekWorkoutsCount} workouts this week (${completionMetrics.weeklyPct}% of schedule)`
+                : `${completionMetrics.monthWorkoutsCount} workouts in last 28 days (${completionMetrics.monthlyPct}% adherence)`}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setChartPeriod('weekly')}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition ${
+                chartPeriod === 'weekly'
+                  ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Weekly
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartPeriod('monthly')}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition ${
+                chartPeriod === 'monthly'
+                  ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Monthly
+            </button>
+          </div>
+        </div>
 
-      {/* Charts */}
-      <div className="grid lg:grid-cols-2 gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5">
-          <h2 className="font-semibold text-base">Workout Frequency by Day</h2>
-          <div className="h-56 mt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={frequencyData}>
+        <div className="grid lg:grid-cols-2 gap-4">
+          <div className="h-56">
+            <p className="text-xs font-medium text-slate-500 mb-2">Completed Sessions</p>
+            <ResponsiveContainer width="100%" height="90%">
+              <BarChart data={periodChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
-                <XAxis dataKey="day" tick={{ fontSize: 12 }} />
+                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                 <Tooltip />
                 <Bar dataKey="sessions" fill="#1769FF" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
+
+          <div className="h-56">
+            <p className="text-xs font-medium text-slate-500 mb-2">Total Sets Volume</p>
+            <ResponsiveContainer width="100%" height="90%">
+              <LineChart data={periodChartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
+                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Line
+                  type="monotone"
+                  dataKey="sets"
+                  stroke="#16A34A"
+                  strokeWidth={3}
+                  dot={{ r: 4 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Personal Records & Strength Improvements */}
+      <div className="grid lg:grid-cols-2 gap-4">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-base flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-[#F97316]" />
+              <span>Personal Strength Records</span>
+            </h2>
+            <span className="text-xs text-slate-500">{personalRecords.length} PRs</span>
+          </div>
+          {personalRecords.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Complete strength exercises to automatically track your personal best loads and reps.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {personalRecords.map((pr) => (
+                <div key={pr.exerciseId} className="py-2.5 flex items-center justify-between gap-2 text-sm">
+                  <div>
+                    <div className="font-medium text-[#101828] dark:text-white">{pr.exerciseName}</div>
+                    <div className="text-xs text-slate-500">
+                      {pr.majorGroup} · {new Date(pr.date).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <div className="font-mono-num font-bold text-[#1769FF]">{pr.bestLabel}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5">
-          <h2 className="font-semibold text-base">Strength Volume Progression (Sets)</h2>
-          {strengthData.length === 0 ? (
-            <div className="h-56 flex items-center justify-center text-sm text-slate-500 text-center px-4">
-              Complete workouts to track sets completed and calorie output over time.
-            </div>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-base flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-[#16A34A]" />
+              <span>Recent Strength Improvements</span>
+            </h2>
+            <span className="text-xs text-slate-500">Session deltas</span>
+          </div>
+          {recentImprovements.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Log the same exercise across two sessions to see automatic weight and repetition gains.
+            </p>
           ) : (
-            <div className="h-56 mt-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={strengthData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                  <Tooltip />
-                  <Line
-                    type="monotone"
-                    dataKey="sets"
-                    stroke="#16A34A"
-                    strokeWidth={3}
-                    dot={{ r: 4 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {recentImprovements.map((imp) => (
+                <div key={imp.exerciseId} className="py-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-medium text-[#101828] dark:text-white">{imp.exerciseName}</span>
+                    <span
+                      className={`text-xs font-semibold tabular-nums ${
+                        imp.deltaType === 'decline'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-[#16A34A]'
+                      }`}
+                    >
+                      {imp.improvementText}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-500">{imp.recommendationText}</div>
+                </div>
+              ))}
             </div>
           )}
         </div>
       </div>
 
-      {/* Exercise Improvement Breakdown */}
+      {/* Muscle-Group Training History */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold text-base">Recent Exercise Records</h2>
-          <span className="text-xs text-slate-500">{exerciseRecords.length} logged sets</span>
-        </div>
-        {exerciseRecords.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No exercise records logged yet. Start a workout from Home or Workouts to build your history.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {[...exerciseRecords]
-              .reverse()
-              .slice(0, 6)
-              .map((r) => (
-                <div key={r.id} className="py-2.5 flex items-center justify-between text-sm">
-                  <div>
-                    <div className="font-medium">{r.exerciseName}</div>
-                    <div className="text-xs text-slate-500">
-                      {new Date(r.date).toLocaleDateString()}
-                      {r.status === 'skipped' ? ' · Skipped' : ''}
-                    </div>
-                  </div>
-                  <div className="font-mono-num font-semibold">
-                    {r.setsCompleted} × {r.repsCompleted}
-                    {r.weightKg ? ` · ${formatWeight(r.weightKg, settings.weightUnit)}` : ''}
-                  </div>
-                </div>
-              ))}
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 className="font-semibold text-base">Muscle-Group Training History (7 Days)</h2>
+            <p className="text-xs text-slate-500">
+              Weekly sets & session frequency by muscle group
+            </p>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'muscle_coverage' })}
+            className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#1769FF]"
+          >
+            Body Map
+          </button>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {recoverySummary.groupReports.map((g) => (
+            <div
+              key={g.group}
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-2"
+            >
+              <div>
+                <div className="font-semibold text-sm text-[#101828] dark:text-white">{g.group}</div>
+                <div className="text-xs text-slate-500 tabular-nums mt-0.5">
+                  {g.sessionsLast7d} sessions · {g.setsLast7d} sets
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${
+                  g.status === 'high_frequency'
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    : g.status === 'optimal'
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                {g.status === 'high_frequency'
+                  ? 'High Freq'
+                  : g.status === 'optimal'
+                  ? 'Trained'
+                  : 'Fresh'}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* Direct Navigation List to Trackers */}
-      <div className="grid sm:grid-cols-2 gap-3">
+      {/* Explicit BMI Screening Notice */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-start gap-3">
+        <Info className="w-4 h-4 text-[#1769FF] shrink-0 mt-0.5" />
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          BMI ({bmi || '—'} · {category}) is only a general screening measure based on height and weight, not a
+          direct measurement of body fat or muscle mass. Pair it with waist measurements, body fat estimates,
+          strength progression, and recovery metrics.
+        </p>
+      </div>
+
+      {/* Complete Health, Nutrition, Recovery & Assessment Hub Cards */}
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {[
           {
-            title: 'Muscle Coverage Map',
-            sub: 'Front & back heatmap showing trained vs neglected muscles',
-            screen: { type: 'muscle_coverage' } as const,
+            title: 'Calorie & Nutrition Tracker',
+            sub: `${todayIntakeKcal} kcal logged today · Macros & meals`,
+            icon: <Utensils className="w-4 h-4 text-[#16A34A]" />,
+            screen: { type: 'nutrition_tracker' } as const,
+          },
+          {
+            title: 'Pedometer & Step Counter',
+            sub: `${todaySteps.toLocaleString()} steps today · 7-day history`,
+            icon: <Footprints className="w-4 h-4 text-[#1769FF]" />,
+            screen: { type: 'pedometer' } as const,
+          },
+          {
+            title: 'Weekly Fitness Tests',
+            sub: 'Max push-ups, pull-ups, plank hold & 1.5 km run',
+            icon: <Activity className="w-4 h-4 text-[#F97316]" />,
+            screen: { type: 'fitness_tests' } as const,
+          },
+          {
+            title: 'Sleep & Recovery Tracker',
+            sub:
+              recoverySummary.avgSleepHours !== null
+                ? `${recoverySummary.avgSleepHours}h avg sleep · Muscle frequency`
+                : 'Log sleep, soreness & recovery readiness',
+            icon: <Moon className="w-4 h-4 text-[#1769FF]" />,
+            screen: { type: 'recovery_tracker' } as const,
+          },
+          {
+            title: 'Body Measurements & Body Fat',
+            sub: 'Waist, chest, arms, thighs & U.S. Navy BF%',
+            icon: <Ruler className="w-4 h-4 text-[#1769FF]" />,
+            screen: { type: 'measurements_tracker' } as const,
           },
           {
             title: 'Weight Tracker',
             sub: 'Weekly & monthly weight trend charts',
+            icon: <Scale className="w-4 h-4 text-[#1769FF]" />,
             screen: { type: 'weight_tracker' } as const,
           },
           {
-            title: 'Body Measurements',
-            sub: 'Waist, chest, arms, thighs & BMI screening',
-            screen: { type: 'measurements_tracker' } as const,
+            title: 'Muscle Coverage Map',
+            sub: 'Front & back heatmap of trained vs neglected muscles',
+            icon: <Activity className="w-4 h-4 text-[#16A34A]" />,
+            screen: { type: 'muscle_coverage' } as const,
           },
           {
             title: 'Progress Photographs',
-            sub: 'Private front, side & back check-in photos',
+            sub: `${progressPhotos.length} local check-in photos`,
+            icon: <Camera className="w-4 h-4 text-[#1769FF]" />,
             screen: { type: 'progress_photos' } as const,
           },
           {
             title: 'Milestones & Personal Goals',
-            sub: 'Track badges and custom fitness targets',
+            sub: `${unlockedCount}/${milestones.length} achievements unlocked`,
+            icon: <Award className="w-4 h-4 text-[#16A34A]" />,
             screen: { type: 'milestones' } as const,
           },
         ].map((row) => (
@@ -297,13 +589,18 @@ export const ProgressDashboardScreen: React.FC = () => {
             key={row.title}
             type="button"
             onClick={() => setScreen(row.screen)}
-            className="min-h-[64px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between text-left hover:border-[#1769FF] transition"
+            className="min-h-[68px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3 text-left hover:border-[#1769FF] transition"
           >
-            <div>
-              <div className="font-semibold text-sm">{row.title}</div>
-              <div className="text-xs text-slate-500">{row.sub}</div>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 mt-0.5">
+                {row.icon}
+              </div>
+              <div>
+                <div className="font-semibold text-sm text-[#101828] dark:text-white">{row.title}</div>
+                <div className="text-xs text-slate-500 mt-0.5">{row.sub}</div>
+              </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
         ))}
       </div>
@@ -511,7 +808,12 @@ export const MeasurementsTrackerScreen: React.FC = () => {
     setScreen,
     navigateTab,
   } = useFitness();
-  const latest = bodyMeasurements[bodyMeasurements.length - 1];
+  const sortedMeasurements = useMemo(
+    () => [...bodyMeasurements].sort((a, b) => (a.date > b.date ? 1 : -1)),
+    [bodyMeasurements]
+  );
+  const firstEntry = sortedMeasurements[0];
+  const latest = sortedMeasurements[sortedMeasurements.length - 1];
 
   const baseWeightKg = latest?.weightKg ?? profile?.weightKg ?? 74;
   const baseHeightCm = latest?.heightCm ?? profile?.heightCm ?? 175;
@@ -540,6 +842,16 @@ export const MeasurementsTrackerScreen: React.FC = () => {
   const [thighsVal, setThighsVal] = useState(() =>
     latest?.thighsCm ? String(lengthFromCm(latest.thighsCm, settings.bodyMeasurementUnit)) : ''
   );
+  const [bodyFatVal, setBodyFatVal] = useState(() =>
+    latest?.bodyFatPercent !== undefined ? String(latest.bodyFatPercent) : ''
+  );
+  const [showNavyCalc, setShowNavyCalc] = useState(false);
+  const [neckVal, setNeckVal] = useState('');
+  const [hipVal, setHipVal] = useState('');
+  const [navyGender, setNavyGender] = useState<'male' | 'female'>(() =>
+    profile?.gender?.toLowerCase().includes('fem') ? 'female' : 'male'
+  );
+  const [navyHint, setNavyHint] = useState('');
 
   const canonicalWeightKg = useMemo(() => {
     const num = Number(weightVal);
@@ -593,7 +905,39 @@ export const MeasurementsTrackerScreen: React.FC = () => {
     setChestVal((v) => convertField(v));
     setArmsVal((v) => convertField(v));
     setThighsVal((v) => convertField(v));
+    setNeckVal((v) => convertField(v));
+    setHipVal((v) => convertField(v));
     await updateSettings({ bodyMeasurementUnit: nextUnit });
+  };
+
+  const handleApplyNavyEstimate = () => {
+    const waistNum = Number(waistVal);
+    const neckNum = Number(neckVal);
+    const hipNum = Number(hipVal);
+    if (!waistNum || !neckNum || canonicalHeightCm <= 0) {
+      setNavyHint('Enter Waist, Neck, and Height first.');
+      return;
+    }
+    const waistCm = lengthToCm(waistNum, settings.bodyMeasurementUnit);
+    const neckCm = lengthToCm(neckNum, settings.bodyMeasurementUnit);
+    const hipCm = hipNum > 0 ? lengthToCm(hipNum, settings.bodyMeasurementUnit) : undefined;
+    const est = calculateBodyFatUSNavy({
+      gender: navyGender,
+      heightCm: canonicalHeightCm,
+      waistCm,
+      neckCm,
+      hipCm,
+    });
+    if (est === null) {
+      setNavyHint(
+        navyGender === 'female'
+          ? 'Enter valid waist, neck, and hip measurements (waist > neck).'
+          : 'Waist must be greater than neck circumference.'
+      );
+      return;
+    }
+    setBodyFatVal(String(est));
+    setNavyHint(`Estimated ${est}% body fat (U.S. Navy method) applied.`);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -609,6 +953,12 @@ export const MeasurementsTrackerScreen: React.FC = () => {
       return Number(lengthToCm(n, settings.bodyMeasurementUnit).toFixed(1));
     };
 
+    const bfNum = Number(bodyFatVal);
+    const bodyFatPercent =
+      bodyFatVal.trim() !== '' && Number.isFinite(bfNum) && bfNum >= 3 && bfNum <= 65
+        ? Number(bfNum.toFixed(1))
+        : undefined;
+
     await addBodyMeasurement({
       date: new Date().toISOString(),
       weightKg: finalWeightKg,
@@ -617,10 +967,36 @@ export const MeasurementsTrackerScreen: React.FC = () => {
       chestCm: toCmOpt(chestVal),
       armsCm: toCmOpt(armsVal),
       thighsCm: toCmOpt(thighsVal),
+      bodyFatPercent,
     });
   };
 
   const bodyUnit = settings.bodyMeasurementUnit;
+
+  const comparisonDeltas = useMemo(() => {
+    if (sortedMeasurements.length < 2 || !firstEntry || !latest) return null;
+    const weightDelta = latest.weightKg - firstEntry.weightKg;
+    const waistDelta =
+      latest.waistCm !== undefined && firstEntry.waistCm !== undefined
+        ? latest.waistCm - firstEntry.waistCm
+        : null;
+    const bfDelta =
+      latest.bodyFatPercent !== undefined && firstEntry.bodyFatPercent !== undefined
+        ? Number((latest.bodyFatPercent - firstEntry.bodyFatPercent).toFixed(1))
+        : null;
+    return { weightDelta, waistDelta, bfDelta };
+  }, [sortedMeasurements, firstEntry, latest]);
+
+  const measurementChartData = useMemo(
+    () =>
+      sortedMeasurements.map((m) => ({
+        date: new Date(m.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        weight: weightFromKg(m.weightKg, settings.weightUnit),
+        waist: m.waistCm ? lengthFromCm(m.waistCm, bodyUnit) : undefined,
+        bodyFat: m.bodyFatPercent,
+      })),
+    [sortedMeasurements, settings.weightUnit, bodyUnit]
+  );
 
   return (
     <div className="space-y-6">
@@ -651,7 +1027,7 @@ export const MeasurementsTrackerScreen: React.FC = () => {
 
       {/* Live BMI Screening Card */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-xs text-slate-500">Calculated BMI</div>
             <div className="font-mono-num text-3xl font-bold text-[#101828] dark:text-white">
@@ -659,12 +1035,100 @@ export const MeasurementsTrackerScreen: React.FC = () => {
               <span className="text-sm font-sans font-medium text-[#1769FF]">{category}</span>
             </div>
           </div>
+          {latest?.bodyFatPercent !== undefined && (
+            <div className="text-right">
+              <div className="text-xs text-slate-500">Latest Body Fat</div>
+              <div className="font-mono-num text-2xl font-bold text-[#16A34A]">
+                {latest.bodyFatPercent}%
+              </div>
+            </div>
+          )}
         </div>
         <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
           Important: BMI is only a screening measure based on height and total weight, not a direct
           measurement of body fat or lean muscle.
         </p>
       </div>
+
+      {/* Baseline vs Latest Comparison */}
+      {comparisonDeltas && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+          <div className="text-xs font-semibold text-slate-500 mb-3">
+            Baseline vs Latest Comparison ({sortedMeasurements.length} check-ins)
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <div className="text-xs text-slate-500">Weight Delta</div>
+              <div className="font-mono-num text-lg font-bold text-[#101828] dark:text-white">
+                {comparisonDeltas.weightDelta > 0 ? '+' : ''}
+                {weightFromKg(comparisonDeltas.weightDelta, settings.weightUnit)} {settings.weightUnit}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-500">Waist Delta</div>
+              <div className="font-mono-num text-lg font-bold text-[#101828] dark:text-white">
+                {comparisonDeltas.waistDelta !== null
+                  ? `${comparisonDeltas.waistDelta > 0 ? '+' : ''}${lengthFromCm(
+                      comparisonDeltas.waistDelta,
+                      bodyUnit
+                    )} ${bodyUnit}`
+                  : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-500">Body Fat Delta</div>
+              <div className="font-mono-num text-lg font-bold text-[#101828] dark:text-white">
+                {comparisonDeltas.bfDelta !== null
+                  ? `${comparisonDeltas.bfDelta > 0 ? '+' : ''}${comparisonDeltas.bfDelta}%`
+                  : '—'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Body Measurement Trend Chart */}
+      {measurementChartData.length >= 2 && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5">
+          <h2 className="font-semibold text-base mb-3">
+            Body Weight ({settings.weightUnit}) & Waist ({bodyUnit}) Trend
+          </h2>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={measurementChartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.2} />
+                <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                <YAxis domain={['auto', 'auto']} tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Line
+                  type="monotone"
+                  dataKey="weight"
+                  name={`Weight (${settings.weightUnit})`}
+                  stroke="#1769FF"
+                  strokeWidth={2.5}
+                  dot={{ r: 3 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="waist"
+                  name={`Waist (${bodyUnit})`}
+                  stroke="#16A34A"
+                  strokeWidth={2.5}
+                  dot={{ r: 3 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="bodyFat"
+                  name="Body Fat (%)"
+                  stroke="#F97316"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
       <form
         onSubmit={handleSubmit}
@@ -805,7 +1269,106 @@ export const MeasurementsTrackerScreen: React.FC = () => {
               />
             </label>
           ))}
+
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              Body Fat (%)
+            </span>
+            <input
+              type="number"
+              step="0.1"
+              min="3"
+              max="65"
+              value={bodyFatVal}
+              onChange={(e) => setBodyFatVal(e.target.value)}
+              placeholder="Optional"
+              className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums"
+            />
+          </label>
         </div>
+
+        {/* Collapsible Optional U.S. Navy Body Fat Estimator */}
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-3 bg-slate-50/70 dark:bg-slate-950/40">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-[#101828] dark:text-white">
+                U.S. Navy Body Fat Estimator (Optional)
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Estimates body fat % using your Height, Waist, Neck {navyGender === 'female' ? '& Hip' : ''}.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNavyCalc((prev) => !prev)}
+              className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-[#1769FF] bg-white dark:bg-slate-900"
+            >
+              {showNavyCalc ? 'Hide' : 'Estimate BF%'}
+            </button>
+          </div>
+
+          {showNavyCalc && (
+            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                {(['male', 'female'] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setNavyGender(g)}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold capitalize ${
+                      navyGender === g
+                        ? 'bg-[#1769FF] text-white'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 items-end">
+                <label className="block">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Neck ({bodyUnit})
+                  </span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={neckVal}
+                    onChange={(e) => setNeckVal(e.target.value)}
+                    placeholder={bodyUnit === 'in' ? '15.0' : '38.0'}
+                    className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums"
+                  />
+                </label>
+                {navyGender === 'female' && (
+                  <label className="block">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Hip ({bodyUnit})
+                    </span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={hipVal}
+                      onChange={(e) => setHipVal(e.target.value)}
+                      placeholder={bodyUnit === 'in' ? '38.0' : '96.0'}
+                      className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm tabular-nums"
+                    />
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={handleApplyNavyEstimate}
+                  className="min-h-[44px] px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold"
+                >
+                  Calculate & Fill
+                </button>
+              </div>
+              {navyHint && (
+                <p className="text-xs text-[#1769FF] font-medium">{navyHint}</p>
+              )}
+            </div>
+          )}
+        </div>
+
         <button
           type="submit"
           className="w-full min-h-[48px] rounded-xl bg-[#1769FF] text-white text-sm font-semibold"
@@ -821,7 +1384,7 @@ export const MeasurementsTrackerScreen: React.FC = () => {
           <p className="text-sm text-slate-500">No measurements logged yet.</p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {[...bodyMeasurements].reverse().map((m) => (
+            {[...sortedMeasurements].reverse().map((m) => (
               <div key={m.id} className="py-3 text-sm flex flex-wrap justify-between gap-2">
                 <span className="font-medium">{new Date(m.date).toLocaleDateString()}</span>
                 <span className="font-mono-num text-xs text-slate-600 dark:text-slate-300">
@@ -830,6 +1393,7 @@ export const MeasurementsTrackerScreen: React.FC = () => {
                   {formatLength(m.waistCm, bodyUnit)} · Chest {formatLength(m.chestCm, bodyUnit)} ·
                   Arms {formatLength(m.armsCm, bodyUnit)} · Thighs{' '}
                   {formatLength(m.thighsCm, bodyUnit)}
+                  {m.bodyFatPercent !== undefined ? ` · BF ${m.bodyFatPercent}%` : ''}
                 </span>
               </div>
             ))}
@@ -973,6 +1537,14 @@ export const MilestonesScreen: React.FC = () => {
   const {
     milestones,
     fitnessGoals,
+    completedWorkouts,
+    pushUpProgress,
+    chinUpProgress,
+    plankRecords,
+    fitnessTests,
+    cardioRecords,
+    weightHistory,
+    bodyMeasurements,
     addFitnessGoal,
     toggleFitnessGoal,
     deleteFitnessGoal,
@@ -994,6 +1566,60 @@ export const MilestonesScreen: React.FC = () => {
     setTitle('');
     setTargetValue('');
   };
+
+  const progressMap = useMemo(() => {
+    const streak = calculateWorkoutStreak(completedWorkouts);
+    const maxPushUps = Math.max(
+      0,
+      ...pushUpProgress.map((p) => (p.stageIndex >= 3 ? p.repsPerSet : 0)),
+      ...fitnessTests.filter((t) => t.testType === 'pushups').map((t) => t.score)
+    );
+    const maxPullUps = Math.max(
+      0,
+      ...fitnessTests.filter((t) => t.testType === 'pullups').map((t) => t.score)
+    );
+    const maxChinUps = Math.max(
+      0,
+      ...chinUpProgress.map((c) => (c.stageIndex >= 4 ? c.maxRepsOrSeconds : 0)),
+      ...fitnessTests.filter((t) => t.testType === 'chinups').map((t) => t.score)
+    );
+    const maxPlank = Math.max(
+      0,
+      ...plankRecords.map((p) => p.heldSeconds),
+      ...fitnessTests.filter((t) => t.testType === 'plank').map((t) => t.score)
+    );
+    const sortedWeights = getSortedWeightHistory(weightHistory);
+    const lostKg =
+      sortedWeights.length >= 2
+        ? Math.max(0, Number((sortedWeights[0].weightKg - sortedWeights[sortedWeights.length - 1].weightKg).toFixed(1)))
+        : 0;
+
+    return {
+      'ms-first-workout': { cur: Math.min(1, completedWorkouts.length), target: 1, unit: 'workout' },
+      'ms-streak-3': { cur: Math.min(3, streak), target: 3, unit: 'days' },
+      'ms-streak-7': { cur: Math.min(7, streak), target: 7, unit: 'days' },
+      'ms-streak-30': { cur: Math.min(30, streak), target: 30, unit: 'days' },
+      'ms-pushup-standard': { cur: Math.min(10, maxPushUps), target: 10, unit: 'reps' },
+      'ms-pullup-first': { cur: Math.min(1, maxPullUps), target: 1, unit: 'rep' },
+      'ms-chinup-full': { cur: Math.min(1, maxChinUps), target: 1, unit: 'rep' },
+      'ms-plank-60': { cur: Math.min(60, maxPlank), target: 60, unit: 'sec' },
+      'ms-plank-120': { cur: Math.min(120, maxPlank), target: 120, unit: 'sec' },
+      'ms-strength-pr': { cur: milestones.find((m) => m.id === 'ms-strength-pr')?.unlocked ? 1 : 0, target: 1, unit: 'PR' },
+      'ms-weight-loss-2kg': { cur: Math.min(2, lostKg), target: 2, unit: 'kg' },
+      'ms-cardio-5': { cur: Math.min(5, cardioRecords.length), target: 5, unit: 'sessions' },
+      'ms-measure-log': { cur: Math.min(1, bodyMeasurements.length > 0 || weightHistory.length > 0 ? 1 : 0), target: 1, unit: 'entry' },
+    } as Record<string, { cur: number; target: number; unit: string }>;
+  }, [
+    completedWorkouts,
+    pushUpProgress,
+    chinUpProgress,
+    plankRecords,
+    fitnessTests,
+    weightHistory,
+    cardioRecords,
+    bodyMeasurements,
+    milestones,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -1082,36 +1708,61 @@ export const MilestonesScreen: React.FC = () => {
         )}
       </div>
 
-      {/* Automatic Milestones */}
+      {/* Automatic Milestones with Progress Indicators */}
       <div className="grid sm:grid-cols-2 gap-3">
-        {milestones.map((m) => (
-          <div
-            key={m.id}
-            className={`rounded-2xl border p-4 flex items-start gap-3 ${
-              m.unlocked
-                ? 'bg-white dark:bg-slate-900 border-[#16A34A]/50'
-                : 'bg-white/70 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 opacity-75'
-            }`}
-          >
+        {milestones.map((m) => {
+          const prog = progressMap[m.id] || {
+            cur: m.unlocked ? 1 : 0,
+            target: 1,
+            unit: 'goal',
+          };
+          const pct = m.unlocked
+            ? 100
+            : Math.min(100, Math.round((prog.cur / Math.max(1, prog.target)) * 100));
+
+          return (
             <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              key={m.id}
+              className={`rounded-2xl border p-4 flex items-start gap-3 ${
                 m.unlocked
-                  ? 'bg-[#16A34A]/15 text-[#16A34A]'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                  ? 'bg-white dark:bg-slate-900 border-[#16A34A]/50'
+                  : 'bg-white/80 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800'
               }`}
             >
-              <Award className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-[11px] font-medium text-slate-500">
-                {m.category} · {m.unlocked ? 'Unlocked' : 'Locked'}
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  m.unlocked
+                    ? 'bg-[#16A34A]/15 text-[#16A34A]'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                }`}
+              >
+                <Award className="w-5 h-5" />
               </div>
-              <div className="font-semibold text-sm">{m.title}</div>
-              <div className="text-xs text-slate-500 mt-0.5">{m.description}</div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {m.category} · {m.unlocked ? 'Unlocked' : 'In Progress'}
+                  </span>
+                  <span className="font-mono-num text-[11px] font-semibold text-slate-500">
+                    {m.unlocked ? `${prog.target}/${prog.target}` : `${prog.cur}/${prog.target}`} {prog.unit}
+                  </span>
+                </div>
+                <div className="font-semibold text-sm text-[#101828] dark:text-white">{m.title}</div>
+                <div className="text-xs text-slate-500 mt-0.5">{m.description}</div>
+                <div className="mt-2.5 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      m.unlocked ? 'bg-[#16A34A]' : 'bg-[#1769FF]'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 };
+

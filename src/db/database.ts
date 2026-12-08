@@ -5,15 +5,19 @@ import {
   CardioSession,
   ChinUpSession,
   CompletedWorkout,
+  DailyStepRecord,
   DayOfWeek,
   ExerciseRecord,
   FitnessGoalRecord,
+  FitnessTestRecord,
+  FoodLogEntry,
   MachineWorkoutRecord,
   MilestoneRecord,
   PlankSession,
   ProgressPhotoRecord,
   PushUpSession,
   SavedCustomWorkout,
+  SleepRecoveryLog,
   UserProfile,
   WeightEntry,
   WorkoutDaySchedule,
@@ -21,7 +25,7 @@ import {
 import { buildInitialScheduleFromProgram, WORKOUT_PROGRAMS } from '../data/programs';
 
 const DB_NAME = 'fitplanner_ai_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export const STORE_NAMES = {
   userProfile: 'userProfile',
@@ -36,6 +40,10 @@ export const STORE_NAMES = {
   pushUpProgress: 'pushUpProgress',
   plankRecords: 'plankRecords',
   cardioRecords: 'cardioRecords',
+  nutritionLogs: 'nutritionLogs',
+  dailySteps: 'dailySteps',
+  fitnessTests: 'fitnessTests',
+  sleepRecoveryLogs: 'sleepRecoveryLogs',
   fitnessGoals: 'fitnessGoals',
   milestones: 'milestones',
   progressPhotos: 'progressPhotos',
@@ -77,6 +85,10 @@ export function openDatabase(): Promise<IDBDatabase> {
         'pushUpProgress',
         'plankRecords',
         'cardioRecords',
+        'nutritionLogs',
+        'dailySteps',
+        'fitnessTests',
+        'sleepRecoveryLogs',
         'fitnessGoals',
         'milestones',
         'progressPhotos',
@@ -174,7 +186,7 @@ export async function deleteItem(storeName: StoreKey, id: string): Promise<void>
 export const DEFAULT_MILESTONES: MilestoneRecord[] = [
   {
     id: 'ms-first-workout',
-    title: 'First Session Complete',
+    title: 'First Workout Complete',
     description: 'Complete and log your first workout session.',
     unlocked: false,
     category: 'Consistency',
@@ -182,42 +194,77 @@ export const DEFAULT_MILESTONES: MilestoneRecord[] = [
   {
     id: 'ms-streak-3',
     title: '3-Day Momentum',
-    description: 'Complete workouts on 3 separate days.',
+    description: 'Build an active 3-day workout streak.',
     unlocked: false,
     category: 'Consistency',
   },
   {
     id: 'ms-streak-7',
-    title: '7-Day Consistency',
-    description: 'Log 7 completed workouts total.',
+    title: '7-Day Workout Streak',
+    description: 'Complete workouts across 7 consecutive training days.',
     unlocked: false,
     category: 'Consistency',
   },
   {
-    id: 'ms-plank-60',
-    title: '60-Second Iron Core',
-    description: 'Hold a clean plank for at least 60 seconds.',
+    id: 'ms-streak-30',
+    title: '30-Day Iron Streak',
+    description: 'Maintain a 30-day consecutive workout streak.',
+    unlocked: false,
+    category: 'Consistency',
+  },
+  {
+    id: 'ms-pushup-standard',
+    title: 'First 10 Push-Ups',
+    description: 'Complete 10+ standard push-ups with good form.',
     unlocked: false,
     category: 'Calisthenics',
   },
   {
-    id: 'ms-pushup-standard',
-    title: 'Standard Push-Up Milestone',
-    description: 'Complete a set of 10+ standard push-ups with good form.',
+    id: 'ms-pullup-first',
+    title: 'First Pull-Up',
+    description: 'Complete a strict full-range overhand pull-up.',
     unlocked: false,
     category: 'Calisthenics',
   },
   {
     id: 'ms-chinup-full',
     title: 'First Full Chin-Up',
-    description: 'Complete a strict full-range chin-up.',
+    description: 'Complete a strict full-range underhand chin-up.',
     unlocked: false,
     category: 'Calisthenics',
   },
   {
+    id: 'ms-plank-60',
+    title: '1-Minute Plank Hold',
+    description: 'Hold a clean plank for at least 60 seconds.',
+    unlocked: false,
+    category: 'Calisthenics',
+  },
+  {
+    id: 'ms-plank-120',
+    title: '2-Minute Plank Mastery',
+    description: 'Hold a strict plank for at least 120 seconds.',
+    unlocked: false,
+    category: 'Calisthenics',
+  },
+  {
+    id: 'ms-strength-pr',
+    title: 'Personal Strength PR',
+    description: 'Set a new personal record in weight or repetitions.',
+    unlocked: false,
+    category: 'Strength',
+  },
+  {
+    id: 'ms-weight-loss-2kg',
+    title: '2 kg Weight Milestone',
+    description: 'Log a steady 2 kg reduction from your starting baseline.',
+    unlocked: false,
+    category: 'Measurements',
+  },
+  {
     id: 'ms-cardio-5',
     title: 'Cardio Engine',
-    description: 'Log 5 cardio sessions.',
+    description: 'Log 5 cardio or brisk walking sessions.',
     unlocked: false,
     category: 'Cardio',
   },
@@ -230,6 +277,72 @@ export const DEFAULT_MILESTONES: MilestoneRecord[] = [
   },
 ];
 
+export const DEFAULT_REMINDERS: AppSettings['reminders'] = [
+  {
+    id: 'workouts',
+    label: 'Daily Workout Reminder',
+    enabled: true,
+    time: '07:30',
+    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  },
+  {
+    id: 'walking',
+    label: 'Walking & Steps Check',
+    enabled: false,
+    time: '12:30',
+    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+  },
+  {
+    id: 'meals',
+    label: 'Meal & Protein Log Reminder',
+    enabled: false,
+    time: '13:00',
+    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  },
+  {
+    id: 'water',
+    label: 'Water Intake Reminder',
+    enabled: true,
+    time: '10:00',
+    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  },
+  {
+    id: 'weigh_in',
+    label: 'Weekly Weigh-In Reminder',
+    enabled: true,
+    time: '07:45',
+    days: ['Sunday'],
+  },
+  {
+    id: 'stretching',
+    label: 'Evening Stretching',
+    enabled: false,
+    time: '19:30',
+    days: ['Monday', 'Wednesday', 'Friday'],
+  },
+  {
+    id: 'sleep',
+    label: 'Sleep Wind-Down',
+    enabled: false,
+    time: '22:00',
+    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Sunday'],
+  },
+  {
+    id: 'recovery',
+    label: 'Recovery & Mobility Check',
+    enabled: false,
+    time: '18:00',
+    days: ['Wednesday', 'Sunday'],
+  },
+  {
+    id: 'assessments',
+    label: 'Weekly Fitness Assessment',
+    enabled: true,
+    time: '08:00',
+    days: ['Sunday'],
+  },
+];
+
 export const DEFAULT_SETTINGS: AppSettings = {
   id: 'primary',
   theme: 'light',
@@ -238,59 +351,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   bodyMeasurementUnit: 'cm',
   distanceUnit: 'km',
   energyUnit: 'kcal',
-  activeProgramId: 'prog-beginner',
+  activeProgramId: 'prog-7day-split',
   notificationsEnabled: false,
-  reminders: [
-    {
-      id: 'workouts',
-      label: 'Daily Workout Reminder',
-      enabled: true,
-      time: '07:30',
-      days: ['Monday', 'Tuesday', 'Thursday', 'Saturday'],
-    },
-    {
-      id: 'walking',
-      label: 'Walking & Steps Check',
-      enabled: false,
-      time: '12:30',
-      days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-    },
-    {
-      id: 'water',
-      label: 'Water Intake Reminder',
-      enabled: true,
-      time: '10:00',
-      days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-    },
-    {
-      id: 'stretching',
-      label: 'Evening Stretching',
-      enabled: false,
-      time: '19:30',
-      days: ['Monday', 'Wednesday', 'Friday'],
-    },
-    {
-      id: 'sleep',
-      label: 'Sleep Wind-Down',
-      enabled: false,
-      time: '22:00',
-      days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Sunday'],
-    },
-    {
-      id: 'recovery',
-      label: 'Recovery & Mobility Check',
-      enabled: false,
-      time: '18:00',
-      days: ['Wednesday', 'Sunday'],
-    },
-    {
-      id: 'assessments',
-      label: 'Weekly Weight & Measurement Assessment',
-      enabled: true,
-      time: '08:00',
-      days: ['Sunday'],
-    },
-  ],
+  vibrationEnabled: true,
+  dailyStepGoal: 8000,
+  reminders: DEFAULT_REMINDERS,
 };
 
 export interface HydratedDatabaseState {
@@ -307,6 +372,10 @@ export interface HydratedDatabaseState {
   pushUpProgress: PushUpSession[];
   plankRecords: PlankSession[];
   cardioRecords: CardioSession[];
+  nutritionLogs: FoodLogEntry[];
+  dailySteps: DailyStepRecord[];
+  fitnessTests: FitnessTestRecord[];
+  sleepRecoveryLogs: SleepRecoveryLog[];
   fitnessGoals: FitnessGoalRecord[];
   milestones: MilestoneRecord[];
   progressPhotos: ProgressPhotoRecord[];
@@ -329,6 +398,10 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
     pushUpProgress,
     plankRecords,
     cardioRecords,
+    nutritionLogs,
+    dailySteps,
+    fitnessTests,
+    sleepRecoveryLogs,
     fitnessGoals,
     milestones,
     progressPhotos,
@@ -346,6 +419,10 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
     getAllFromStore<PushUpSession>('pushUpProgress'),
     getAllFromStore<PlankSession>('plankRecords'),
     getAllFromStore<CardioSession>('cardioRecords'),
+    getAllFromStore<FoodLogEntry>('nutritionLogs'),
+    getAllFromStore<DailyStepRecord>('dailySteps'),
+    getAllFromStore<FitnessTestRecord>('fitnessTests'),
+    getAllFromStore<SleepRecoveryLog>('sleepRecoveryLogs'),
     getAllFromStore<FitnessGoalRecord>('fitnessGoals'),
     getAllFromStore<MilestoneRecord>('milestones'),
     getAllFromStore<ProgressPhotoRecord>('progressPhotos'),
@@ -360,7 +437,13 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
     settings = { ...DEFAULT_SETTINGS, theme: savedTheme };
     await putItem('appSettings', settings);
   } else {
-    settings = { ...DEFAULT_SETTINGS, ...settings };
+    const existingReminderIds = new Set(settings.reminders?.map((r) => r.id) || []);
+    const missingReminders = DEFAULT_REMINDERS.filter((r) => !existingReminderIds.has(r.id));
+    settings = {
+      ...DEFAULT_SETTINGS,
+      ...settings,
+      reminders: [...(settings.reminders || []), ...missingReminders],
+    };
   }
 
   if (schedules.length === 0) {
@@ -372,6 +455,13 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
   if (milestones.length === 0) {
     milestones = DEFAULT_MILESTONES;
     await putMany('milestones', milestones);
+  } else {
+    const existingIds = new Set(milestones.map((m) => m.id));
+    const missing = DEFAULT_MILESTONES.filter((m) => !existingIds.has(m.id));
+    if (missing.length > 0) {
+      milestones = [...milestones, ...missing];
+      await putMany('milestones', missing);
+    }
   }
 
   return {
@@ -388,6 +478,10 @@ export async function initializeAndLoadAllData(): Promise<HydratedDatabaseState>
     pushUpProgress,
     plankRecords,
     cardioRecords,
+    nutritionLogs,
+    dailySteps,
+    fitnessTests,
+    sleepRecoveryLogs,
     fitnessGoals,
     milestones,
     progressPhotos,
@@ -408,6 +502,10 @@ export async function createFullBackup(): Promise<BackupPayload> {
     pushUpProgress,
     plankRecords,
     cardioRecords,
+    nutritionLogs,
+    dailySteps,
+    fitnessTests,
+    sleepRecoveryLogs,
     fitnessGoals,
     milestones,
     progressPhotos,
@@ -425,6 +523,10 @@ export async function createFullBackup(): Promise<BackupPayload> {
     getAllFromStore<PushUpSession>('pushUpProgress'),
     getAllFromStore<PlankSession>('plankRecords'),
     getAllFromStore<CardioSession>('cardioRecords'),
+    getAllFromStore<FoodLogEntry>('nutritionLogs'),
+    getAllFromStore<DailyStepRecord>('dailySteps'),
+    getAllFromStore<FitnessTestRecord>('fitnessTests'),
+    getAllFromStore<SleepRecoveryLog>('sleepRecoveryLogs'),
     getAllFromStore<FitnessGoalRecord>('fitnessGoals'),
     getAllFromStore<MilestoneRecord>('milestones'),
     getAllFromStore<ProgressPhotoRecord>('progressPhotos'),
@@ -432,7 +534,7 @@ export async function createFullBackup(): Promise<BackupPayload> {
   ]);
 
   return {
-    version: 3,
+    version: 4,
     appName: 'FitPlanner AI',
     createdAt: new Date().toISOString(),
     data: {
@@ -448,6 +550,10 @@ export async function createFullBackup(): Promise<BackupPayload> {
       pushUpProgress,
       plankRecords,
       cardioRecords,
+      nutritionLogs,
+      dailySteps,
+      fitnessTests,
+      sleepRecoveryLogs,
       fitnessGoals,
       milestones,
       progressPhotos,
@@ -535,6 +641,10 @@ export async function restoreFromBackup(
   await mergeArray('pushUpProgress', payload.data.pushUpProgress, (p) => `${p.date}-${p.stageIndex}-${p.totalReps}`);
   await mergeArray('plankRecords', payload.data.plankRecords, (p) => `${p.date}-${p.heldSeconds}`);
   await mergeArray('cardioRecords', payload.data.cardioRecords, (c) => `${c.date}-${c.activity}-${c.durationMinutes}`);
+  await mergeArray('nutritionLogs', payload.data.nutritionLogs, (n) => `${n.date}-${n.mealType}-${n.name}-${n.calories}`);
+  await mergeArray('dailySteps', payload.data.dailySteps);
+  await mergeArray('fitnessTests', payload.data.fitnessTests, (t) => `${t.date}-${t.testType}-${t.score}`);
+  await mergeArray('sleepRecoveryLogs', payload.data.sleepRecoveryLogs);
   await mergeArray('fitnessGoals', payload.data.fitnessGoals);
   await mergeArray('milestones', payload.data.milestones);
   await mergeArray('progressPhotos', payload.data.progressPhotos, (p) => `${p.date}-${p.label}`);

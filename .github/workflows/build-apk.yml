@@ -48,6 +48,8 @@ jobs:
             const perms = [
               "<uses-permission android:name=\"android.permission.CAMERA\" />",
               "<uses-permission android:name=\"android.permission.VIBRATE\" />",
+              "<uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\" />",
+              "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
               "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />",
               "<uses-feature android:name=\"android.hardware.camera.front\" android:required=\"false\" />"
             ];

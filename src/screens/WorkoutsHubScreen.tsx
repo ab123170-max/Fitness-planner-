@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowDown,
   ArrowDownCircle,
   ArrowLeft,
+  ArrowUp,
   ArrowUpCircle,
   Calendar,
   Camera,
@@ -21,6 +23,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  TrendingUp,
   Wind,
 } from 'lucide-react';
 import { ExerciseAnimator } from '../components/ExerciseAnimator';
@@ -54,6 +57,10 @@ import {
   WorkoutDaySchedule,
 } from '../types/fitness';
 import { formatDistance, formatWeight } from '../utils/fitnessMath';
+import {
+  analyzeExerciseProgression,
+  calculateRecommendedWeightKg,
+} from '../utils/progressionEngine';
 
 const MUSCLE_OPTIONS = [
   'Chest',
@@ -72,8 +79,10 @@ export const WorkoutsCalendarScreen: React.FC = () => {
   const {
     schedules,
     customWorkouts,
+    completedWorkouts,
     settings,
     updateDaySchedule,
+    applyProgram,
     deleteCustomWorkout,
     setScreen,
   } = useFitness();
@@ -81,6 +90,7 @@ export const WorkoutsCalendarScreen: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>(todayDay);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [assigningCustomId, setAssigningCustomId] = useState<string | null>(null);
+  const [rescheduleFeedback, setRescheduleFeedback] = useState<string | null>(null);
 
   const [customTitle, setCustomTitle] = useState('');
   const [customDuration, setCustomDuration] = useState('35');
@@ -94,6 +104,66 @@ export const WorkoutsCalendarScreen: React.FC = () => {
     schedules.find((s) => s.dayOfWeek === selectedDay) || schedules[0];
 
   const activeProgram = WORKOUT_PROGRAMS.find((p) => p.id === settings.activeProgramId);
+
+  // Detect scheduled workout days earlier this week that have no completed workout logged this week
+  const missedEarlierWorkouts = useMemo(() => {
+    const now = new Date();
+    const diffToMon = now.getDay() === 0 ? 6 : now.getDay() - 1;
+    const monday = new Date(now);
+    monday.setHours(0, 0, 0, 0);
+    monday.setDate(now.getDate() - diffToMon);
+
+    const todayIdx = DAYS_OF_WEEK.indexOf(todayDay);
+    const doneDaysThisWeek = new Set(
+      completedWorkouts
+        .filter((w) => new Date(w.date) >= monday)
+        .map((w) => w.dayOfWeek)
+    );
+
+    return schedules.filter((s) => {
+      const idx = DAYS_OF_WEEK.indexOf(s.dayOfWeek);
+      return (
+        idx >= 0 &&
+        idx < todayIdx &&
+        !s.isRecoveryDay &&
+        s.exercises.length > 0 &&
+        !doneDaysThisWeek.has(s.dayOfWeek)
+      );
+    });
+  }, [schedules, completedWorkouts, todayDay]);
+
+  const handleRescheduleMissedToToday = async (missedDay: WorkoutDaySchedule) => {
+    const todaySchedule = schedules.find((s) => s.dayOfWeek === todayDay);
+    if (!todaySchedule || missedDay.dayOfWeek === todayDay) return;
+
+    await updateDaySchedule({
+      ...todaySchedule,
+      title: missedDay.title,
+      muscleGroups: missedDay.muscleGroups,
+      durationMinutes: missedDay.durationMinutes,
+      difficulty: missedDay.difficulty,
+      isRecoveryDay: false,
+      exercises: missedDay.exercises.map((ex) => ({
+        ...ex,
+        instanceId: `${ex.exerciseId}-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`,
+      })),
+    });
+
+    await updateDaySchedule({
+      ...missedDay,
+      title: 'Rescheduled / Rest',
+      muscleGroups: ['Recovery'],
+      durationMinutes: 0,
+      isRecoveryDay: true,
+      exercises: [],
+    });
+
+    setSelectedDay(todayDay);
+    setRescheduleFeedback(`Moved ${missedDay.dayOfWeek}'s "${missedDay.title}" to Today (${todayDay}).`);
+    setTimeout(() => setRescheduleFeedback(null), 4000);
+  };
 
   const handleOpenCustomModal = () => {
     setCustomTitle('');
@@ -179,6 +249,14 @@ export const WorkoutsCalendarScreen: React.FC = () => {
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             <button
               type="button"
+              onClick={() => setScreen({ type: 'daily_workout', dayOfWeek: selectedDay })}
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#16A34A] text-xs font-semibold text-white flex items-center gap-1.5 hover:bg-[#15803D] transition whitespace-nowrap shrink-0"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Daily View</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setScreen({ type: 'smart_builder', dayOfWeek: selectedDay })}
               className="min-h-[44px] px-3.5 rounded-xl bg-[#1769FF] text-xs font-semibold text-white flex items-center gap-1.5 hover:bg-[#1255D6] transition whitespace-nowrap shrink-0"
             >
@@ -221,9 +299,45 @@ export const WorkoutsCalendarScreen: React.FC = () => {
             >
               Programs
             </button>
+            {settings.activeProgramId !== 'prog-7day-split' && (
+              <button
+                type="button"
+                onClick={() => void applyProgram(WORKOUT_PROGRAMS[0])}
+                className="min-h-[44px] px-3.5 rounded-xl border border-[#1769FF]/40 bg-blue-50 dark:bg-blue-950/30 text-xs font-semibold text-[#1769FF] whitespace-nowrap shrink-0"
+              >
+                Load 7-Day Split
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Missed Workout Reschedule Prompt */}
+      {(missedEarlierWorkouts.length > 0 || rescheduleFeedback) && (
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-2xl p-4 space-y-2.5">
+          {rescheduleFeedback ? (
+            <p className="text-xs font-semibold text-[#16A34A]">{rescheduleFeedback}</p>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="text-xs text-amber-900 dark:text-amber-200">
+                <span className="font-semibold block">
+                  Missed Earlier This Week ({missedEarlierWorkouts.length})
+                </span>
+                <span>
+                  {missedEarlierWorkouts[0].dayOfWeek}: {missedEarlierWorkouts[0].title}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRescheduleMissedToToday(missedEarlierWorkouts[0])}
+                className="min-h-[40px] px-3.5 rounded-xl bg-amber-600 text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+              >
+                Reschedule {missedEarlierWorkouts[0].dayOfWeek} to Today ({todayDay})
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Horizontal Day Selector (Monday - Sunday) */}
       <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
@@ -832,6 +946,15 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     await updateDaySchedule({ ...dayData, exercises: nextExercises });
   };
 
+  const handleMoveExercise = async (index: number, delta: -1 | 1) => {
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= dayData.exercises.length) return;
+    const next = [...dayData.exercises];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIdx, 0, moved);
+    await updateDaySchedule({ ...dayData, exercises: next });
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
@@ -1001,7 +1124,7 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
             exercises or use Smart Builder.
           </div>
         ) : (
-          dayData.exercises.map((item) => {
+          dayData.exercises.map((item, idx) => {
             const ex = getExerciseById(item.exerciseId);
             if (!ex) return null;
             return (
@@ -1022,6 +1145,7 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
                     className="text-left"
                   >
                     <h3 className="font-semibold text-base text-[#101828] dark:text-white hover:text-[#1769FF]">
+                      <span className="font-mono-num text-xs text-[#1769FF] mr-1.5">#{idx + 1}</span>
                       {ex.name}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1029,7 +1153,25 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
                     </p>
                   </button>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleMoveExercise(idx, -1)}
+                      disabled={idx === 0}
+                      aria-label={`Move ${ex.name} up`}
+                      className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+                    >
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleMoveExercise(idx, 1)}
+                      disabled={idx === dayData.exercises.length - 1}
+                      aria-label={`Move ${ex.name} down`}
+                      className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-4 h-4" />
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -1039,10 +1181,10 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
                           replaceInstanceId: item.instanceId,
                         })
                       }
-                      className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1"
+                      className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Replace</span>
+                      <span className="hidden sm:inline">Replace</span>
                     </button>
                     <button
                       type="button"
@@ -1513,7 +1655,16 @@ export const ExerciseDetailScreen: React.FC<{
   exerciseId: string;
   fromScreen?: AppScreen;
 }> = ({ exerciseId, fromScreen }) => {
-  const { exerciseRecords, schedules, settings, updateDaySchedule, setScreen } = useFitness();
+  const {
+    exerciseRecords,
+    machineLogs,
+    sleepRecoveryLogs,
+    profile,
+    schedules,
+    settings,
+    updateDaySchedule,
+    setScreen,
+  } = useFitness();
   const exercise = getExerciseById(exerciseId);
   const [addedToDay, setAddedToDay] = useState<DayOfWeek | null>(null);
   const [showDayPicker, setShowDayPicker] = useState(false);
@@ -1532,6 +1683,17 @@ export const ExerciseDetailScreen: React.FC<{
   const history = exerciseRecords
     .filter((r) => r.exerciseId === exercise.id)
     .sort((a, b) => (a.date > b.date ? -1 : 1));
+
+  const weightRec = calculateRecommendedWeightKg(
+    exercise,
+    exerciseRecords,
+    machineLogs,
+    profile
+  );
+  const latestRec = history.find((r) => r.status !== 'skipped');
+  const latestProgression = latestRec
+    ? analyzeExerciseProgression(exercise.id, latestRec, exerciseRecords, sleepRecoveryLogs)
+    : null;
 
   const handleAddToScheduleDay = async (day: DayOfWeek) => {
     const targetDay = schedules.find((s) => s.dayOfWeek === day);
@@ -1693,6 +1855,26 @@ export const ExerciseDetailScreen: React.FC<{
                   : 'Minimal rest'}
               </div>
             </div>
+          </div>
+
+          {/* Recommended Weight & Progression Insight */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#1769FF] flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5" />
+                <span>Recommended Load & Progression</span>
+              </span>
+              <span className="font-mono-num text-xs font-bold text-[#101828] dark:text-white">
+                {weightRec.recommendedKg !== null
+                  ? formatWeight(weightRec.recommendedKg, settings.weightUnit)
+                  : 'Bodyweight'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {latestProgression
+                ? `${latestProgression.improvementText}: ${latestProgression.recommendationText}`
+                : weightRec.rationale}
+            </p>
           </div>
 
           {/* Target, Secondary & Stabilizer Muscles */}

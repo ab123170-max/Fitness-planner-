@@ -230,6 +230,7 @@ export interface BodyMeasurement {
   chestCm?: number;
   armsCm?: number;
   thighsCm?: number;
+  bodyFatPercent?: number;
   notes?: string;
 }
 
@@ -250,6 +251,8 @@ export interface ExerciseRecord {
   durationSeconds?: number;
   distanceKm?: number;
   restSeconds?: number;
+  goodForm?: boolean;
+  rpe?: number;
   status?: 'completed' | 'skipped';
 }
 
@@ -263,6 +266,8 @@ export interface CompletedExerciseLog {
   durationSeconds?: number;
   distanceKm?: number;
   restSeconds?: number;
+  goodForm?: boolean;
+  rpe?: number;
   skipped: boolean;
 }
 
@@ -318,6 +323,73 @@ export interface CardioSession {
   avgPaceOrEffort: string;
 }
 
+export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
+
+export interface FoodLogEntry {
+  id: string;
+  date: string;
+  dateKey: string;
+  mealType: MealType;
+  name: string;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  serving: string;
+}
+
+export interface NutritionTargets {
+  dailyCalories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+export interface DailyStepRecord {
+  id: string; // dateKey YYYY-MM-DD
+  dateKey: string;
+  sensorSteps: number;
+  manualSteps: number;
+  totalSteps: number;
+  goalSteps: number;
+  distanceKm: number;
+  activeMinutes: number;
+  estimatedCalories: number;
+  updatedAt: string;
+}
+
+export type FitnessTestType =
+  | 'pushups'
+  | 'pullups'
+  | 'chinups'
+  | 'plank'
+  | 'squats'
+  | 'endurance_walk_run';
+
+export interface FitnessTestRecord {
+  id: string;
+  date: string;
+  testType: FitnessTestType;
+  score: number;
+  unit: 'reps' | 'seconds' | 'meters' | 'minutes';
+  distanceKm?: number;
+  durationSeconds?: number;
+  goodForm: boolean;
+  notes?: string;
+}
+
+export interface SleepRecoveryLog {
+  id: string; // dateKey YYYY-MM-DD
+  dateKey: string;
+  date: string;
+  sleepHours: number;
+  sleepQuality: 1 | 2 | 3 | 4 | 5;
+  readinessScore: 1 | 2 | 3 | 4 | 5;
+  isRecoveryDay: boolean;
+  sorenessLevel: 'Low' | 'Moderate' | 'High';
+  notes?: string;
+}
+
 export interface FitnessGoalRecord {
   id: string;
   title: string;
@@ -346,8 +418,19 @@ export interface ProgressPhotoRecord {
   notes?: string;
 }
 
+export type ReminderId =
+  | 'workouts'
+  | 'walking'
+  | 'water'
+  | 'meals'
+  | 'weigh_in'
+  | 'stretching'
+  | 'sleep'
+  | 'recovery'
+  | 'assessments';
+
 export interface ReminderItem {
-  id: 'workouts' | 'walking' | 'water' | 'stretching' | 'sleep' | 'recovery' | 'assessments';
+  id: ReminderId;
   label: string;
   enabled: boolean;
   time: string;
@@ -371,6 +454,9 @@ export interface AppSettings {
   activeProgramId: string | null;
   availableMachineIds?: string[];
   notificationsEnabled: boolean;
+  vibrationEnabled?: boolean;
+  dailyStepGoal?: number;
+  nutritionTargets?: NutritionTargets;
   reminders: ReminderItem[];
   lastBackupAt?: string;
 }
@@ -490,6 +576,10 @@ export interface BackupPayload {
     pushUpProgress: PushUpSession[];
     plankRecords: PlankSession[];
     cardioRecords: CardioSession[];
+    nutritionLogs?: FoodLogEntry[];
+    dailySteps?: DailyStepRecord[];
+    fitnessTests?: FitnessTestRecord[];
+    sleepRecoveryLogs?: SleepRecoveryLog[];
     fitnessGoals: FitnessGoalRecord[];
     milestones: MilestoneRecord[];
     progressPhotos: ProgressPhotoRecord[];
@@ -511,6 +601,7 @@ export type AppScreen =
   | { type: 'onboarding' }
   | { type: 'profile_setup' }
   | { type: 'tab'; tab: MainTab }
+  | { type: 'daily_workout'; dayOfWeek?: DayOfWeek }
   | { type: 'workout_programs' }
   | { type: 'workout_detail'; dayOfWeek: DayOfWeek }
   | {
@@ -536,6 +627,10 @@ export type AppScreen =
   | { type: 'pushup_trainer' }
   | { type: 'plank_trainer' }
   | { type: 'cardio_tracker' }
+  | { type: 'pedometer' }
+  | { type: 'nutrition_tracker' }
+  | { type: 'fitness_tests' }
+  | { type: 'recovery_tracker' }
   | { type: 'weight_tracker' }
   | { type: 'measurements_tracker' }
   | { type: 'progress_photos' }

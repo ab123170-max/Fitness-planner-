@@ -6,19 +6,34 @@ import {
   CheckCircle2,
   Pause,
   Play,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldCheck,
   SkipForward,
+  Square,
   Timer,
+  TrendingUp,
+  X,
 } from 'lucide-react';
 import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { useFitness } from '../context/FitnessContext';
-import { getExerciseById } from '../data/exercises';
+import { EXERCISES, getExerciseById } from '../data/exercises';
 import { CompletedExerciseLog, DayOfWeek } from '../types/fitness';
 import {
   distanceToKm,
   energyFromKcal,
   formatDuration,
+  formatWeight,
+  toLocalDateKey,
+  weightFromKg,
   weightToKg,
 } from '../utils/fitnessMath';
+import {
+  analyzeExerciseProgression,
+  calculateRecommendedWeightKg,
+  ExerciseProgressionFeedback,
+} from '../utils/progressionEngine';
 
 interface ExerciseSessionMetrics {
   reps: string;
@@ -26,22 +41,35 @@ interface ExerciseSessionMetrics {
   durationSecondsInput: string;
   distanceInput: string;
   restSecondsInput: number;
+  goodForm: boolean;
+}
+
+interface PersistedDraft {
+  started: boolean;
+  elapsedSeconds: number;
+  currentIdx: number;
+  completedSetsMap: Record<string, number>;
+  skippedIds: string[];
+  metricsMap: Record<string, ExerciseSessionMetrics>;
+  replacedMap: Record<string, string>; // instanceId -> replacement exerciseId
 }
 
 export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfWeek }) => {
-  const { schedules, profile, settings, logCompletedWorkout, navigateTab, setScreen } =
-    useFitness();
+  const {
+    schedules,
+    profile,
+    settings,
+    exerciseRecords,
+    machineLogs,
+    sleepRecoveryLogs,
+    updateDaySchedule,
+    logCompletedWorkout,
+    triggerDeviceVibration,
+    navigateTab,
+    setScreen,
+  } = useFitness();
   const workoutDay = schedules.find((s) => s.dayOfWeek === dayOfWeek);
-
-  const items = useMemo(() => {
-    if (!workoutDay) return [];
-    return workoutDay.exercises
-      .map((scheduled) => ({
-        scheduled,
-        exercise: getExerciseById(scheduled.exerciseId),
-      }))
-      .filter((x) => Boolean(x.exercise));
-  }, [workoutDay]);
+  const draftKey = `fitplanner_active_draft_${dayOfWeek}_${toLocalDateKey(new Date())}`;
 
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -50,6 +78,12 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   const [completedSetsMap, setCompletedSetsMap] = useState<Record<string, number>>({});
   const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
   const [metricsMap, setMetricsMap] = useState<Record<string, ExerciseSessionMetrics>>({});
+  const [replacedMap, setReplacedMap] = useState<Record<string, string>>({});
+  const [restoredDraftNotice, setRestoredDraftNotice] = useState(false);
+
+  // Replace exercise inline picker
+  const [showReplaceModal, setShowReplaceModal] = useState(false);
+  const [replaceQuery, setReplaceQuery] = useState('');
 
   // Rest countdown overlay state
   const [restRemaining, setRestRemaining] = useState<number | null>(null);
@@ -58,7 +92,72 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     durationSeconds: number;
     caloriesBurned: number;
     completionPercentage: number;
+    progressionReport: ExerciseProgressionFeedback[];
   } | null>(null);
+
+  // Restore saved draft on mount
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<PersistedDraft>;
+      if (parsed && typeof parsed === 'object') {
+        if (typeof parsed.started === 'boolean') setStarted(parsed.started);
+        if (typeof parsed.elapsedSeconds === 'number') setElapsedSeconds(parsed.elapsedSeconds);
+        if (typeof parsed.currentIdx === 'number') setCurrentIdx(parsed.currentIdx);
+        if (parsed.completedSetsMap) setCompletedSetsMap(parsed.completedSetsMap);
+        if (Array.isArray(parsed.skippedIds)) setSkippedIds(new Set(parsed.skippedIds));
+        if (parsed.metricsMap) setMetricsMap(parsed.metricsMap);
+        if (parsed.replacedMap) setReplacedMap(parsed.replacedMap);
+        setRestoredDraftNotice(true);
+      }
+    } catch {
+      // Ignore malformed draft
+    }
+  }, [draftKey]);
+
+  // Auto-save draft while workout is active
+  useEffect(() => {
+    if (finishedSummary) return;
+    if (!started && elapsedSeconds === 0 && Object.keys(completedSetsMap).length === 0) return;
+    try {
+      const draft: PersistedDraft = {
+        started,
+        elapsedSeconds,
+        currentIdx,
+        completedSetsMap,
+        skippedIds: Array.from(skippedIds),
+        metricsMap,
+        replacedMap,
+      };
+      localStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // Ignore quota issues
+    }
+  }, [
+    draftKey,
+    started,
+    elapsedSeconds,
+    currentIdx,
+    completedSetsMap,
+    skippedIds,
+    metricsMap,
+    replacedMap,
+    finishedSummary,
+  ]);
+
+  const items = useMemo(() => {
+    if (!workoutDay) return [];
+    return workoutDay.exercises
+      .map((scheduled) => {
+        const effectiveId = replacedMap[scheduled.instanceId] || scheduled.exerciseId;
+        return {
+          scheduled,
+          exercise: getExerciseById(effectiveId),
+        };
+      })
+      .filter((x) => Boolean(x.exercise));
+  }, [workoutDay, replacedMap]);
 
   // Total workout clock
   useEffect(() => {
@@ -74,13 +173,21 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     if (restRemaining === null || paused || finishedSummary) return;
     if (restRemaining <= 0) {
       setRestRemaining(null);
+      void triggerDeviceVibration();
       return;
     }
     const id = window.setInterval(() => {
-      setRestRemaining((prev) => (prev !== null && prev > 1 ? prev - 1 : null));
+      setRestRemaining((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          void triggerDeviceVibration();
+          return null;
+        }
+        return prev - 1;
+      });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [restRemaining, paused, finishedSummary]);
+  }, [restRemaining, paused, finishedSummary, triggerDeviceVibration]);
 
   if (!workoutDay || items.length === 0) {
     return (
@@ -100,18 +207,39 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     );
   }
 
-  const activeItem = items[currentIdx];
+  const safeIdx = Math.min(currentIdx, items.length - 1);
+  const activeItem = items[safeIdx];
   const activeEx = activeItem.exercise!;
   const activeInstId = activeItem.scheduled.instanceId;
   const completedSets = completedSetsMap[activeInstId] ?? 0;
   const isSkipped = skippedIds.has(activeInstId);
 
+  const recommendedWeightInfo = calculateRecommendedWeightKg(
+    activeEx,
+    exerciseRecords,
+    machineLogs,
+    profile,
+    activeItem.scheduled.reps
+  );
+
+  const previousExRecord = useMemo(
+    () =>
+      exerciseRecords
+        .filter((r) => r.exerciseId === activeEx.id && r.status !== 'skipped')
+        .sort((a, b) => (a.date < b.date ? 1 : -1))[0],
+    [exerciseRecords, activeEx.id]
+  );
+
   const currentMetrics: ExerciseSessionMetrics = metricsMap[activeInstId] || {
     reps: activeItem.scheduled.reps,
-    weightInput: '',
+    weightInput:
+      recommendedWeightInfo.recommendedKg !== null
+        ? String(weightFromKg(recommendedWeightInfo.recommendedKg, settings.weightUnit))
+        : '',
     durationSecondsInput: '',
     distanceInput: '',
     restSecondsInput: activeItem.scheduled.restSeconds,
+    goodForm: true,
   };
 
   const updateCurrentMetrics = (patch: Partial<ExerciseSessionMetrics>) => {
@@ -129,11 +257,12 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     (sum, it) => sum + (completedSetsMap[it.scheduled.instanceId] ?? 0),
     0
   );
+  const liveCompletionPct =
+    totalTargetSets > 0 ? Math.min(100, Math.round((totalCompletedSets / totalTargetSets) * 100)) : 0;
 
   const handleCompleteSet = () => {
     if (!started) setStarted(true);
     setPaused(false);
-    // Unskip if user logs a set
     if (skippedIds.has(activeInstId)) {
       setSkippedIds((prev) => {
         const next = new Set(prev);
@@ -149,22 +278,83 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     if (nextCount < activeItem.scheduled.sets && restDur > 0) {
       setRestInitial(restDur);
       setRestRemaining(restDur);
-    } else if (nextCount >= activeItem.scheduled.sets && currentIdx < items.length - 1) {
+    } else if (nextCount >= activeItem.scheduled.sets && safeIdx < items.length - 1) {
       if (restDur > 0) {
         setRestInitial(restDur);
         setRestRemaining(restDur);
       }
-      setCurrentIdx((idx) => idx + 1);
+      setCurrentIdx((idx) => Math.min(items.length - 1, idx + 1));
     }
+  };
+
+  const handleStartManualRestTimer = () => {
+    if (!started) setStarted(true);
+    const sec = Math.max(15, currentMetrics.restSecondsInput || 60);
+    setRestInitial(sec);
+    setRestRemaining(sec);
   };
 
   const handleSkipExercise = () => {
     if (!started) setStarted(true);
     setSkippedIds((prev) => new Set(prev).add(activeInstId));
     setRestRemaining(null);
-    if (currentIdx < items.length - 1) {
-      setCurrentIdx((idx) => idx + 1);
+    if (safeIdx < items.length - 1) {
+      setCurrentIdx((idx) => Math.min(items.length - 1, idx + 1));
     }
+  };
+
+  const handleReplaceExerciseInSession = async (newExerciseId: string, persistToWeek: boolean) => {
+    setReplacedMap((prev) => ({ ...prev, [activeInstId]: newExerciseId }));
+    setCompletedSetsMap((prev) => ({ ...prev, [activeInstId]: 0 }));
+    setSkippedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(activeInstId);
+      return next;
+    });
+    const newEx = getExerciseById(newExerciseId);
+    if (newEx) {
+      const recWeight = calculateRecommendedWeightKg(newEx, exerciseRecords, machineLogs, profile);
+      setMetricsMap((prev) => ({
+        ...prev,
+        [activeInstId]: {
+          reps: newEx.defaultReps,
+          weightInput:
+            recWeight.recommendedKg !== null
+              ? String(weightFromKg(recWeight.recommendedKg, settings.weightUnit))
+              : '',
+          durationSecondsInput: '',
+          distanceInput: '',
+          restSecondsInput: newEx.defaultRestSeconds,
+          goodForm: true,
+        },
+      }));
+    }
+    if (persistToWeek && workoutDay) {
+      const nextExList = workoutDay.exercises.map((item) =>
+        item.instanceId === activeInstId ? { ...item, exerciseId: newExerciseId } : item
+      );
+      await updateDaySchedule({ ...workoutDay, exercises: nextExList });
+    }
+    setShowReplaceModal(false);
+    setReplaceQuery('');
+  };
+
+  const handleResetSessionDraft = () => {
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // ignore
+    }
+    setStarted(false);
+    setPaused(false);
+    setElapsedSeconds(0);
+    setCurrentIdx(0);
+    setCompletedSetsMap({});
+    setSkippedIds(new Set());
+    setMetricsMap({});
+    setReplacedMap({});
+    setRestRemaining(null);
+    setRestoredDraftNotice(false);
   };
 
   const handleToggleStatus = () => {
@@ -188,11 +378,27 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   };
 
   const handleFinishWorkout = async () => {
+    const nowIso = new Date().toISOString();
     const logs: CompletedExerciseLog[] = items.map((it) => {
       const instId = it.scheduled.instanceId;
       const doneSets = completedSetsMap[instId] ?? 0;
       const m = metricsMap[instId];
+      const recW = calculateRecommendedWeightKg(
+        it.exercise,
+        exerciseRecords,
+        machineLogs,
+        profile,
+        it.scheduled.reps
+      );
+      const fallbackWeightKg = recW.recommendedKg ?? undefined;
       const weightNum = m?.weightInput ? Number(m.weightInput) : 0;
+      const resolvedWeightKg =
+        weightNum > 0
+          ? Number(weightToKg(weightNum, settings.weightUnit).toFixed(2))
+          : m
+          ? undefined
+          : fallbackWeightKg;
+
       const durationNum = m?.durationSecondsInput ? Number(m.durationSecondsInput) : 0;
       const distanceNum = m?.distanceInput ? Number(m.distanceInput) : 0;
 
@@ -202,16 +408,14 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
         targetSets: it.scheduled.sets,
         completedSets: doneSets,
         reps: m?.reps?.trim() || it.scheduled.reps,
-        weightKg:
-          weightNum > 0
-            ? Number(weightToKg(weightNum, settings.weightUnit).toFixed(2))
-            : undefined,
+        weightKg: resolvedWeightKg,
         durationSeconds: durationNum > 0 ? Math.round(durationNum) : undefined,
         distanceKm:
           distanceNum > 0
             ? Number(distanceToKm(distanceNum, settings.distanceUnit).toFixed(3))
             : undefined,
         restSeconds: m?.restSecondsInput ?? it.scheduled.restSeconds,
+        goodForm: m?.goodForm ?? true,
         skipped: skippedIds.has(instId) && doneSets === 0,
       };
     });
@@ -231,9 +435,29 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
       Math.round(avgCalsPerMin * activeMinutes * weightFactor * Math.max(0.4, completionPct / 100))
     );
 
+    const progressionReport: ExerciseProgressionFeedback[] = logs
+      .filter((l) => !l.skipped && l.completedSets > 0)
+      .map((l) =>
+        analyzeExerciseProgression(
+          l.exerciseId,
+          {
+            exerciseId: l.exerciseId,
+            exerciseName: l.exerciseName,
+            setsCompleted: l.completedSets,
+            repsCompleted: l.reps,
+            weightKg: l.weightKg,
+            durationSeconds: l.durationSeconds,
+            goodForm: l.goodForm,
+            date: nowIso,
+          },
+          exerciseRecords,
+          sleepRecoveryLogs
+        )
+      );
+
     await logCompletedWorkout({
       id: `wk-${Date.now()}`,
-      date: new Date().toISOString(),
+      date: nowIso,
       dayOfWeek,
       title: workoutDay.title,
       durationSeconds: elapsedSeconds,
@@ -242,28 +466,35 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
       exercises: logs,
     });
 
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // ignore
+    }
+
     setFinishedSummary({
       durationSeconds: elapsedSeconds,
       caloriesBurned,
       completionPercentage: completionPct,
+      progressionReport,
     });
   };
 
   if (finishedSummary) {
     return (
-      <div className="max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-7 text-center space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-[#16A34A]/15 text-[#16A34A] flex items-center justify-center mx-auto">
-          <CheckCircle2 className="w-8 h-8" />
-        </div>
-        <div>
+      <div className="max-w-xl mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-7 space-y-5">
+        <div className="text-center space-y-2">
+          <div className="w-14 h-14 rounded-2xl bg-[#16A34A]/15 text-[#16A34A] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
           <p className="text-xs font-semibold text-[#16A34A]">Workout Saved to Device</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-[#101828] dark:text-white">
+          <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
             Session Complete
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{workoutDay.title}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{workoutDay.title}</p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 pt-2">
+        <div className="grid grid-cols-3 gap-3 text-center">
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3">
             <div className="font-mono-num text-xl font-bold">
               {formatDuration(finishedSummary.durationSeconds)}
@@ -274,7 +505,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
             <div className="font-mono-num text-xl font-bold">
               {energyFromKcal(finishedSummary.caloriesBurned, settings.energyUnit)}
             </div>
-            <div className="text-[11px] text-slate-500">{settings.energyUnit} burned</div>
+            <div className="text-[11px] text-slate-500">
+              Est. {settings.energyUnit} burned
+            </div>
           </div>
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3">
             <div className="font-mono-num text-xl font-bold">
@@ -284,21 +517,83 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => navigateTab('home')}
-          className="w-full min-h-[48px] rounded-xl bg-[#1769FF] text-white text-sm font-semibold"
-        >
-          Back to Home Dashboard
-        </button>
+        {finishedSummary.progressionReport.length > 0 && (
+          <div className="space-y-2.5 text-left">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1769FF]">
+              <TrendingUp className="w-4 h-4" />
+              <span>Progression & Next-Session Recommendations</span>
+            </div>
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {finishedSummary.progressionReport.map((item) => (
+                <div
+                  key={item.exerciseId}
+                  className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm text-[#101828] dark:text-white">
+                      {item.exerciseName}
+                    </span>
+                    <span
+                      className={`text-[11px] font-semibold font-mono-num ${
+                        item.deltaType === 'weight' || item.deltaType === 'reps' || item.deltaType === 'time'
+                          ? 'text-[#16A34A]'
+                          : item.deltaType === 'decline'
+                          ? 'text-amber-600'
+                          : 'text-[#1769FF]'
+                      }`}
+                    >
+                      {item.improvementText}
+                    </span>
+                  </div>
+                  {item.previousSummary && (
+                    <p className="text-[11px] text-slate-500 font-mono-num">
+                      Prev: {item.previousSummary} → Now: {item.currentSummary}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {item.recommendationText}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigateTab('progress')}
+            className="min-h-[48px] rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold"
+          >
+            View Analytics
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTab('home')}
+            className="min-h-[48px] rounded-xl bg-[#1769FF] text-white text-sm font-semibold"
+          >
+            Home Dashboard
+          </button>
+        </div>
       </div>
     );
   }
 
+  const replacementCandidates = EXERCISES.filter((ex) => {
+    const q = replaceQuery.trim().toLowerCase();
+    if (!q) return ex.majorGroup === activeEx.majorGroup && ex.id !== activeEx.id;
+    return (
+      ex.id !== activeEx.id &&
+      (ex.name.toLowerCase().includes(q) ||
+        ex.majorGroup.toLowerCase().includes(q) ||
+        ex.equipment.toLowerCase().includes(q))
+    );
+  }).slice(0, 18);
+
   return (
     <div className="space-y-5 max-w-3xl mx-auto">
       {/* Top Active Header */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => navigateTab('home')}
@@ -308,9 +603,13 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        <div className="text-center">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Exercise {currentIdx + 1} of {items.length} · {workoutDay.title}
+        <div className="text-center min-w-0">
+          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+            Ex {safeIdx + 1}/{items.length} ·{' '}
+            <span className="font-mono-num text-[#1769FF] font-semibold">
+              {liveCompletionPct}% done
+            </span>{' '}
+            · {workoutDay.title}
           </p>
           <div className="font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
             {formatDuration(elapsedSeconds)}
@@ -322,9 +621,26 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           onClick={handleFinishWorkout}
           className="min-h-[44px] px-4 rounded-xl bg-[#16A34A] text-white text-xs font-semibold whitespace-nowrap"
         >
-          Complete
+          Finish
         </button>
       </div>
+
+      {/* Draft Restored Banner */}
+      {restoredDraftNotice && (
+        <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+          <span className="text-slate-700 dark:text-slate-200">
+            Resumed your saved in-progress session automatically.
+          </span>
+          <button
+            type="button"
+            onClick={handleResetSessionDraft}
+            className="text-[#1769FF] font-semibold flex items-center gap-1 whitespace-nowrap"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+        </div>
+      )}
 
       {/* Rest Countdown Screen / Banner */}
       {restRemaining !== null && (
@@ -332,9 +648,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-blue-300 text-xs font-semibold">
               <Timer className="w-4 h-4" />
-              <span>Rest Countdown</span>
+              <span>Rest Timer Running</span>
             </div>
-            <span className="text-xs text-slate-400">Target {restInitial}s</span>
+            <span className="text-xs text-slate-400 font-mono-num">Target {restInitial}s</span>
           </div>
 
           <div className="text-center py-2">
@@ -368,9 +684,10 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
             <button
               type="button"
               onClick={() => setRestRemaining(null)}
-              className="min-h-[44px] rounded-xl bg-[#1769FF] text-xs font-semibold"
+              className="min-h-[44px] rounded-xl bg-[#EF4444] text-xs font-semibold flex items-center justify-center gap-1"
             >
-              Skip Rest
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>Stop Rest</span>
             </button>
           </div>
         </div>
@@ -381,7 +698,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <p className="text-xs font-medium text-[#1769FF]">
-              {activeEx.majorGroup} · {activeEx.subGroup}
+              {activeEx.majorGroup} · {activeEx.subGroup} · {activeEx.equipment}
             </p>
             <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
               {activeEx.name}
@@ -429,7 +746,46 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           </div>
         </div>
 
-        <div className="flex justify-end">
+        {/* Previous Performance + Recommended Weight Strip */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <span className="text-slate-500">Previous: </span>
+            <span className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+              {previousExRecord
+                ? `${previousExRecord.weightKg ? formatWeight(previousExRecord.weightKg, settings.weightUnit) : 'Bodyweight'} × ${previousExRecord.repsCompleted}`
+                : 'No prior record'}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500">Suggested: </span>
+            <span className="font-mono-num font-semibold text-[#1769FF]">
+              {recommendedWeightInfo.recommendedKg !== null
+                ? formatWeight(recommendedWeightInfo.recommendedKg, settings.weightUnit)
+                : 'Bodyweight'}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleStartManualRestTimer}
+              className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Timer className="w-4 h-4 text-[#1769FF]" />
+              <span>Start Rest ({currentMetrics.restSecondsInput || 60}s)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowReplaceModal(true)}
+              className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Replace</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() =>
@@ -451,25 +807,39 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
         <ExerciseAnimator exercise={activeEx} workoutCompact />
 
-        {/* Detailed Set / Weight / Duration / Distance / Rest Logging Inputs */}
+        {/* Detailed Set / Weight / Duration / Distance / Rest / Form Logging Inputs */}
         <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Performance Log ({activeEx.name})
             </span>
-            <button
-              type="button"
-              onClick={handleToggleStatus}
-              className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold ${
-                isSkipped
-                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                  : completedSets > 0
-                  ? 'bg-[#16A34A]/15 text-[#16A34A]'
-                  : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              Status: {isSkipped ? 'Skipped' : completedSets > 0 ? 'Completed' : 'Pending'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => updateCurrentMetrics({ goodForm: !currentMetrics.goodForm })}
+                className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1 border ${
+                  currentMetrics.goodForm
+                    ? 'bg-[#16A34A]/10 text-[#16A34A] border-[#16A34A]/30'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{currentMetrics.goodForm ? 'Clean Form' : 'Form Struggled'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleStatus}
+                className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold ${
+                  isSkipped
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                    : completedSets > 0
+                    ? 'bg-[#16A34A]/15 text-[#16A34A]'
+                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {isSkipped ? 'Skipped' : completedSets > 0 ? 'Completed' : 'Pending'}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -545,6 +915,11 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
               />
             </label>
           </div>
+          {!currentMetrics.goodForm && (
+            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+              Form marked as struggled — FitPlanner AI will hold weight until form is clean.
+            </p>
+          )}
         </div>
 
         <div>
@@ -566,7 +941,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           </p>
         </div>
 
-        {/* Control Buttons: Start / Pause / Resume / Skip / Complete Set */}
+        {/* Control Buttons */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
           {!started ? (
             <button
@@ -632,7 +1007,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           {items.map((it, idx) => {
             const done = (completedSetsMap[it.scheduled.instanceId] ?? 0) >= it.scheduled.sets;
             const skipped = skippedIds.has(it.scheduled.instanceId);
-            const active = idx === currentIdx;
+            const active = idx === safeIdx;
             return (
               <button
                 key={it.scheduled.instanceId}
@@ -654,6 +1029,73 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           })}
         </div>
       </div>
+
+      {/* Inline Replace Exercise Modal */}
+      {showReplaceModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-xl font-bold text-[#101828] dark:text-white">
+                  Replace {activeEx.name}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Showing {activeEx.majorGroup} alternatives first
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReplaceModal(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                value={replaceQuery}
+                onChange={(e) => setReplaceQuery(e.target.value)}
+                placeholder="Search any exercise or equipment..."
+                className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+              />
+            </div>
+
+            <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 flex-1">
+              {replacementCandidates.map((cand) => (
+                <div key={cand.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[#101828] dark:text-white truncate">
+                      {cand.name}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {cand.majorGroup} · {cand.equipment} · {cand.difficulty}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleReplaceExerciseInSession(cand.id, false)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#1769FF] text-white text-[11px] font-semibold"
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleReplaceExerciseInSession(cand.id, true)}
+                      className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold"
+                    >
+                      Always
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

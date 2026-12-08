@@ -9,12 +9,16 @@ import {
   PlankTrainerScreen,
   PushUpTrainerScreen,
 } from './screens/CalisthenicsTrainers';
+import { DailyWorkoutScreen } from './screens/DailyWorkoutScreen';
+import { FitnessTestsScreen } from './screens/FitnessTestsScreen';
 import { GymMachinesHubScreen } from './screens/GymMachinesHubScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LiveTrainingScreen } from './screens/LiveTrainingScreen';
 import { MachineDetailScreen } from './screens/MachineDetailScreen';
 import { MuscleCoverageScreen } from './screens/MuscleCoverageScreen';
+import { NutritionTrackerScreen } from './screens/NutritionTrackerScreen';
 import { OnboardingScreen, ProfileSetupScreen, SplashScreen } from './screens/OnboardingFlow';
+import { PedometerScreen } from './screens/PedometerScreen';
 import { PlanGeneratorScreen } from './screens/PlanGeneratorScreen';
 import {
   ProfileScreen,
@@ -28,6 +32,7 @@ import {
   ProgressPhotosScreen,
   WeightTrackerScreen,
 } from './screens/ProgressHubScreen';
+import { RecoveryTrackerScreen } from './screens/RecoveryTrackerScreen';
 import { SmartWorkoutBuilderScreen } from './screens/SmartWorkoutBuilderScreen';
 import { UnitConverterScreen } from './screens/UnitConverterScreen';
 import {
@@ -67,6 +72,8 @@ const ScreenRouter: React.FC = () => {
             return <ProfileScreen />;
         }
         break;
+      case 'daily_workout':
+        return <DailyWorkoutScreen dayOfWeek={screen.dayOfWeek} />;
       case 'workout_programs':
         return <WorkoutProgramsScreen />;
       case 'workout_detail':
@@ -126,6 +133,14 @@ const ScreenRouter: React.FC = () => {
         return <PlankTrainerScreen />;
       case 'cardio_tracker':
         return <CardioTrackerScreen />;
+      case 'pedometer':
+        return <PedometerScreen />;
+      case 'nutrition_tracker':
+        return <NutritionTrackerScreen />;
+      case 'fitness_tests':
+        return <FitnessTestsScreen />;
+      case 'recovery_tracker':
+        return <RecoveryTrackerScreen />;
       case 'weight_tracker':
         return <WeightTrackerScreen />;
       case 'measurements_tracker':

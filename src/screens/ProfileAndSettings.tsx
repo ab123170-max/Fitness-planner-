@@ -285,7 +285,7 @@ export const ProfileScreen: React.FC = () => {
 };
 
 export const RemindersScreen: React.FC = () => {
-  const { settings, updateSettings, navigateTab } = useFitness();
+  const { settings, updateSettings, triggerDeviceVibration, navigateTab } = useFitness();
   const [permissionState, setPermissionState] = useState<string>(
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
@@ -351,13 +351,37 @@ export const RemindersScreen: React.FC = () => {
             type="button"
             onClick={() => {
               setTestToast(true);
+              void triggerDeviceVibration();
               setTimeout(() => setTestToast(false), 3000);
             }}
             className="min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
           >
-            Test Alert
+            Test Alert & Vibrate
           </button>
         </div>
+      </div>
+
+      {/* Vibration Alert Control */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3">
+        <div>
+          <div className="font-semibold text-sm">Vibration & Haptic Alerts</div>
+          <div className="text-xs text-slate-500">
+            Vibrate on reminders and when rest timers finish.
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            void updateSettings({ vibrationEnabled: settings.vibrationEnabled === false })
+          }
+          className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold ${
+            settings.vibrationEnabled !== false
+              ? 'bg-[#16A34A] text-white'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {settings.vibrationEnabled !== false ? 'Vibration On' : 'Vibration Off'}
+        </button>
       </div>
 
       {testToast && (
@@ -406,6 +430,10 @@ export const SettingsBackupScreen: React.FC = () => {
     weightHistory,
     bodyMeasurements,
     progressPhotos,
+    nutritionLogs,
+    dailySteps,
+    fitnessTests,
+    sleepRecoveryLogs,
     settings,
     updateSettings,
     reloadAllFromDatabase,
@@ -511,16 +539,22 @@ export const SettingsBackupScreen: React.FC = () => {
             <div className="font-mono-num font-bold text-lg">{completedWorkouts.length}</div>
           </div>
           <div>
-            <div className="text-xs text-slate-500">Weight Logs</div>
-            <div className="font-mono-num font-bold text-lg">{weightHistory.length}</div>
+            <div className="text-xs text-slate-500">Weight & Body</div>
+            <div className="font-mono-num font-bold text-lg">
+              {weightHistory.length + bodyMeasurements.length}
+            </div>
           </div>
           <div>
-            <div className="text-xs text-slate-500">Measurements</div>
-            <div className="font-mono-num font-bold text-lg">{bodyMeasurements.length}</div>
+            <div className="text-xs text-slate-500">Meals & Steps</div>
+            <div className="font-mono-num font-bold text-lg">
+              {nutritionLogs.length + dailySteps.length}
+            </div>
           </div>
           <div>
-            <div className="text-xs text-slate-500">Photos</div>
-            <div className="font-mono-num font-bold text-lg">{progressPhotos.length}</div>
+            <div className="text-xs text-slate-500">Tests & Recovery</div>
+            <div className="font-mono-num font-bold text-lg">
+              {fitnessTests.length + sleepRecoveryLogs.length + progressPhotos.length}
+            </div>
           </div>
         </div>
         <p className="text-xs text-slate-500">

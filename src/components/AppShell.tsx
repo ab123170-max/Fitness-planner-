@@ -36,7 +36,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeTab: MainTab =
     screen.type === 'tab'
       ? screen.tab
-      : screen.type === 'workout_programs' ||
+      : screen.type === 'daily_workout' ||
+        screen.type === 'workout_programs' ||
         screen.type === 'workout_detail' ||
         screen.type === 'exercise_library' ||
         screen.type === 'exercise_detail' ||
@@ -50,7 +51,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         screen.type === 'measurements_tracker' ||
         screen.type === 'progress_photos' ||
         screen.type === 'milestones' ||
-        screen.type === 'muscle_coverage'
+        screen.type === 'muscle_coverage' ||
+        screen.type === 'nutrition_tracker' ||
+        screen.type === 'pedometer' ||
+        screen.type === 'fitness_tests' ||
+        screen.type === 'recovery_tracker'
       ? 'progress'
       : screen.type === 'ai_generator'
       ? 'coach'

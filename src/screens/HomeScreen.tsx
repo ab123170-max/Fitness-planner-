@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Activity,
   ArrowUpRight,
+  BedDouble,
   Calendar,
   ChevronRight,
   Flame,
+  Footprints,
   Play,
   Timer,
   TrendingUp,
+  Utensils,
 } from 'lucide-react';
 import { useFitness } from '../context/FitnessContext';
 import { getTodayDayOfWeek } from '../db/database';
@@ -21,6 +24,7 @@ import {
   GOAL_LABELS,
   toLocalDateKey,
 } from '../utils/fitnessMath';
+import { analyzeMuscleRecovery, estimateMifflinStJeorTargets } from '../utils/progressionEngine';
 
 export const HomeScreen: React.FC = () => {
   const {
@@ -29,6 +33,9 @@ export const HomeScreen: React.FC = () => {
     schedules,
     completedWorkouts,
     cardioRecords,
+    nutritionLogs,
+    dailySteps,
+    sleepRecoveryLogs,
     setScreen,
     navigateTab,
   } = useFitness();
@@ -47,17 +54,36 @@ export const HomeScreen: React.FC = () => {
     .filter((c) => toLocalDateKey(c.date) === todayKey)
     .reduce((sum, c) => sum + c.caloriesBurned, 0);
 
+  const todayStepRec = dailySteps.find((d) => d.dateKey === todayKey);
+  const todayStepsCount = todayStepRec?.totalSteps || 0;
+  const todayStepGoal = todayStepRec?.goalSteps || settings.dailyStepGoal || 8000;
+  const todayStepCals = todayStepRec?.estimatedCalories || 0;
+
   const todayWorkoutCalories = todayCompleted.reduce((sum, w) => sum + w.caloriesBurned, 0);
-  const totalTodayCalories = todayWorkoutCalories + todayCardioCalories;
+  const totalTodayCaloriesBurned = todayWorkoutCalories + todayCardioCalories + todayStepCals;
+
+  const todayFoodCalories = useMemo(
+    () =>
+      nutritionLogs
+        .filter((n) => n.dateKey === todayKey)
+        .reduce((sum, n) => sum + n.calories, 0),
+    [nutritionLogs, todayKey]
+  );
+  const nutritionTargets = settings.nutritionTargets || estimateMifflinStJeorTargets(profile);
 
   const todayMinutes =
     Math.round(todayCompleted.reduce((sum, w) => sum + w.durationSeconds, 0) / 60) +
     cardioRecords
       .filter((c) => toLocalDateKey(c.date) === todayKey)
-      .reduce((sum, c) => sum + c.durationMinutes, 0);
+      .reduce((sum, c) => sum + c.durationMinutes, 0) +
+    (todayStepRec?.activeMinutes || 0);
 
   const streak = calculateWorkoutStreak(completedWorkouts);
   const weekly = getWeeklySummary(completedWorkouts);
+  const recoverySummary = useMemo(
+    () => analyzeMuscleRecovery(completedWorkouts, sleepRecoveryLogs),
+    [completedWorkouts, sleepRecoveryLogs]
+  );
 
   const todayIndex = DAYS_OF_WEEK.indexOf(todayDay);
   let upcomingWorkout = schedules.find(
@@ -86,8 +112,15 @@ export const HomeScreen: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setScreen({ type: 'machine_hub' })}
+            onClick={() => setScreen({ type: 'daily_workout' })}
             className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-[#1769FF] hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+          >
+            Daily Workout
+          </button>
+          <button
+            type="button"
+            onClick={() => setScreen({ type: 'machine_hub' })}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
           >
             Gym Machines
           </button>
@@ -100,17 +133,10 @@ export const HomeScreen: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setScreen({ type: 'smart_builder' })}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-          >
-            Smart Builder
-          </button>
-          <button
-            type="button"
             onClick={() => setScreen({ type: 'workout_programs' })}
             className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
           >
-            Browse Programs
+            Programs
           </button>
         </div>
       </div>
@@ -138,7 +164,7 @@ export const HomeScreen: React.FC = () => {
               </h2>
               <p className="mt-1.5 text-sm text-slate-300">
                 {todaySchedule?.isRecoveryDay
-                  ? 'Active mobility & rest focus'
+                  ? 'Active mobility & light walking focus'
                   : `${todaySchedule?.exercises.length ?? 0} exercises · ${todaySchedule?.durationMinutes ?? 30} min · ${todaySchedule?.difficulty || 'Beginner'}`}
               </p>
             </div>
@@ -170,21 +196,17 @@ export const HomeScreen: React.FC = () => {
                 className="min-h-[48px] px-6 py-3 rounded-xl bg-[#1769FF] text-white text-sm font-semibold flex items-center gap-2 hover:bg-[#1255D6] transition whitespace-nowrap"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>START WORKOUT</span>
+                <span>View Weekly Plan</span>
               </button>
             )}
 
-            {todaySchedule && (
-              <button
-                type="button"
-                onClick={() =>
-                  setScreen({ type: 'workout_detail', dayOfWeek: todaySchedule.dayOfWeek })
-                }
-                className="min-h-[48px] px-4 py-3 rounded-xl bg-white/10 backdrop-blur-sm text-white text-sm font-medium hover:bg-white/20 transition whitespace-nowrap"
-              >
-                Edit Today&apos;s Plan
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setScreen({ type: 'daily_workout', dayOfWeek: todayDay })}
+              className="min-h-[48px] px-4 py-3 rounded-xl bg-white/10 backdrop-blur-sm text-white text-sm font-medium hover:bg-white/20 transition whitespace-nowrap"
+            >
+              Preview Plan & Weights
+            </button>
           </div>
         </div>
 
@@ -200,10 +222,10 @@ export const HomeScreen: React.FC = () => {
             <div className="mt-4 grid grid-cols-2 gap-4">
               <div>
                 <div className="font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
-                  {energyFromKcal(totalTodayCalories, settings.energyUnit).toLocaleString()}
+                  ~{energyFromKcal(totalTodayCaloriesBurned, settings.energyUnit).toLocaleString()}
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {settings.energyUnit} burned today
+                  Est. {settings.energyUnit} burned
                 </div>
               </div>
               <div>
@@ -225,13 +247,13 @@ export const HomeScreen: React.FC = () => {
                   type="button"
                   onClick={() =>
                     setScreen({
-                      type: 'workout_detail',
+                      type: 'daily_workout',
                       dayOfWeek: upcomingWorkout!.dayOfWeek,
                     })
                   }
                   className="text-xs font-semibold text-[#1769FF] flex items-center gap-0.5 hover:underline"
                 >
-                  <span>View</span>
+                  <span>Preview</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -282,31 +304,89 @@ export const HomeScreen: React.FC = () => {
           </button>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'pedometer' })}
+          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-[#1769FF] transition"
+        >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Weekly Sessions</span>
-            <Calendar className="w-4 h-4 text-[#1769FF]" />
+            <span>Daily Steps</span>
+            <Footprints className="w-4 h-4 text-[#1769FF]" />
           </div>
           <div className="mt-2 font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
-            {weekly.sessionsCount}
+            {todayStepsCount.toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {weekly.totalMinutes} min · {formatEnergy(weekly.totalCalories, settings.energyUnit)}
+            Goal {todayStepGoal.toLocaleString()} · Pedometer
           </p>
-        </div>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'nutrition_tracker' })}
+          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-[#1769FF] transition"
+        >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Weekly Completion</span>
-            <Timer className="w-4 h-4 text-[#16A34A]" />
+            <span>Nutrition Log</span>
+            <Utensils className="w-4 h-4 text-[#16A34A]" />
           </div>
           <div className="mt-2 font-mono-num text-2xl font-bold text-[#101828] dark:text-white">
-            {weekly.avgCompletion}%
+            {energyFromKcal(todayFoodCalories, settings.energyUnit).toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Average session completion
+            / {energyFromKcal(nutritionTargets.dailyCalories, settings.energyUnit).toLocaleString()} {settings.energyUnit}
           </p>
-        </div>
+        </button>
+      </section>
+
+      {/* Recovery & Weekly Health Strip */}
+      <section className="grid sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'recovery_tracker' })}
+          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3 hover:border-[#1769FF] transition"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <BedDouble
+              className={`w-5 h-5 shrink-0 ${
+                recoverySummary.needsRecoveryDay ? 'text-amber-500' : 'text-[#16A34A]'
+              }`}
+            />
+            <div className="min-w-0">
+              <div className="font-semibold text-sm text-[#101828] dark:text-white">
+                {recoverySummary.needsRecoveryDay ? 'Recovery Advisory Active' : 'Recovery & Sleep Status'}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                {recoverySummary.avgSleepHours
+                  ? `Avg ${recoverySummary.avgSleepHours}h sleep · `
+                  : ''}
+                {recoverySummary.hoursSinceLastWorkout !== null
+                  ? `${recoverySummary.hoursSinceLastWorkout}h since last session`
+                  : 'Log sleep & readiness'}
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setScreen({ type: 'fitness_tests' })}
+          className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3 hover:border-[#1769FF] transition"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Timer className="w-5 h-5 text-[#1769FF] shrink-0" />
+            <div className="min-w-0">
+              <div className="font-semibold text-sm text-[#101828] dark:text-white">
+                Weekly Fitness Assessments
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                Test max push-ups, pull-ups, plank, squats & endurance ({weekly.sessionsCount}wk)
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
       </section>
 
       {/* Specialized Calisthenics & Cardio Trainers */}
@@ -341,7 +421,7 @@ export const HomeScreen: React.FC = () => {
               action: () => setScreen({ type: 'plank_trainer' }),
             },
             {
-              title: 'Cardio Tracker',
+              title: 'Cardio & Walking',
               sub: 'Run, walk, cycle & intervals',
               action: () => setScreen({ type: 'cardio_tracker' }),
             },
