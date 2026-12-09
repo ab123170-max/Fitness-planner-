@@ -329,13 +329,31 @@ export interface PushUpSession {
   goodForm: boolean;
 }
 
+export type PlankVariationId =
+  | 'forearm_plank'
+  | 'high_plank'
+  | 'side_plank_left'
+  | 'side_plank_right'
+  | 'reverse_plank'
+  | 'shoulder_tap_plank'
+  | 'plank_up_down'
+  | 'knee_plank';
+
 export interface PlankSession {
   id: string;
   date: string;
+  variationId?: PlankVariationId;
+  variationName?: string;
+  mode?: 'static' | 'dynamic';
   targetSeconds: number;
   heldSeconds: number;
   completedTarget: boolean;
   goodForm: boolean;
+  completedReps?: number;
+  targetReps?: number;
+  postureAccuracyPct?: number | null;
+  caloriesBurned?: number;
+  trackingSource?: 'camera' | 'manual';
 }
 
 export interface CardioSession {

@@ -14,6 +14,7 @@ import {
   Clock,
   Dumbbell,
   Filter,
+  Flame,
   Layers,
   Play,
   Plus,
@@ -59,8 +60,9 @@ import {
   WorkoutDaySchedule,
   WorkoutProgram,
 } from '../types/fitness';
+import { estimateExerciseCalories } from '../utils/calorieEngine';
 import { adaptWeekScheduleToEquipment } from '../utils/equipmentAdapter';
-import { formatDistance, formatWeight } from '../utils/fitnessMath';
+import { energyFromKcal, formatDistance, formatWeight } from '../utils/fitnessMath';
 import {
   analyzeExerciseProgression,
   calculateRecommendedWeightKg,
@@ -1905,6 +1907,19 @@ export const ExerciseDetailScreen: React.FC<{
     .map((id) => getMuscleDefinition(id)?.name)
     .filter((name): name is string => Boolean(name));
 
+  const catalogIdx = EXERCISES.findIndex((e) => e.id === exercise.id);
+  const prevCatalogEx = catalogIdx > 0 ? EXERCISES[catalogIdx - 1] : undefined;
+  const nextCatalogEx =
+    catalogIdx >= 0 && catalogIdx < EXERCISES.length - 1 ? EXERCISES[catalogIdx + 1] : undefined;
+
+  const estimatedSessionCal = estimateExerciseCalories({
+    exercise,
+    weightKg: profile?.weightKg || 72,
+    setsCompleted: exercise.defaultSets,
+    reps: exercise.defaultReps,
+    loadKg: weightRec.recommendedKg ?? undefined,
+  });
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -1997,6 +2012,29 @@ export const ExerciseDetailScreen: React.FC<{
         <div className="lg:col-span-7 space-y-4">
           <ExerciseAnimator
             exercise={exercise}
+            prescribedMeta={`${exercise.defaultSets} × ${exercise.defaultReps}`}
+            prevDisabled={!prevCatalogEx}
+            nextDisabled={!nextCatalogEx}
+            onPrevExercise={
+              prevCatalogEx
+                ? () =>
+                    setScreen({
+                      type: 'exercise_detail',
+                      exerciseId: prevCatalogEx.id,
+                      fromScreen,
+                    })
+                : undefined
+            }
+            onNextExercise={
+              nextCatalogEx
+                ? () =>
+                    setScreen({
+                      type: 'exercise_detail',
+                      exerciseId: nextCatalogEx.id,
+                      fromScreen,
+                    })
+                : undefined
+            }
             machineSetupBanner={
               linkedMachine
                 ? `${linkedMachine.setupGuide.seatHeight} ${linkedMachine.setupGuide.handlePosition}`
@@ -2033,6 +2071,18 @@ export const ExerciseDetailScreen: React.FC<{
                   : 'Minimal rest'}
               </div>
             </div>
+          </div>
+
+          {/* Estimated Calorie Consumption (Active Work Only) */}
+          <div className="rounded-2xl bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200/80 dark:border-orange-900/50 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#101828] dark:text-white flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-[#F97316]" />
+              <span>Est. Calorie Consumption</span>
+            </span>
+            <span className="font-mono-num font-bold text-[#F97316]">
+              Est. {energyFromKcal(estimatedSessionCal.estimatedCalories, settings.energyUnit)}{' '}
+              {settings.energyUnit} · {Math.max(1, Math.round(estimatedSessionCal.activeDurationSeconds / 60))}m active
+            </span>
           </div>
 
           {/* Recommended Weight & Progression Insight */}

@@ -588,4 +588,213 @@ export const EXERCISE_ANIMATIONS_ADDONS: Record<string, ExerciseAnimationSpec> =
     alignmentCue: 'Wait until forearms almost touch upper thighs before snapping hips back.',
     cycleMs: 1800,
   }),
+
+  'core-high-plank': createExerciseSpec({
+    exerciseId: 'core-high-plank',
+    viewAngle: 'side',
+    propType: 'floor_mat',
+    startPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 96, hipX: 126, hipY: 112, kneeX: 90, kneeY: 128, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 120, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+    }),
+    initPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 95, hipX: 126, hipY: 111, kneeX: 90, kneeY: 128, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 120, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+    }),
+    peakPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 94, hipX: 126, hipY: 110, kneeX: 90, kneeY: 128, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 120, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+    }),
+    incorrectPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 100, hipX: 126, hipY: 138, kneeX: 90, kneeY: 142, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 122, wristX: 190, wristY: 146, headOffsetX: 13, headOffsetY: -11, footDirX: 5,
+    }),
+    incorrectTitle: 'Hip Sag & Collapsed Shoulders',
+    incorrectReason: 'Letting hips sink compresses lumbar vertebrae while neck craning strains cervical muscles.',
+    correctTitle: 'Stacked Wrists Under Shoulders & Straight Beam',
+    correctReason: 'Arms stay straight pressing floor away; shoulders, hips, and heels form one braced diagonal.',
+    anchors: [{ x: 190, y: 146, label: 'Hands under shoulders' }, { x: 54, y: 146, label: 'Toes anchored' }],
+    startArrows: [{ x1: 126, y1: 128, x2: 126, y2: 108, label: 'Keep hips aligned' }],
+    midArrows: [{ x1: 190, y1: 146, x2: 186, y2: 94, label: 'Push floor away' }],
+    endArrows: [{ x1: 126, y1: 110, x2: 54, y2: 146, label: 'Solid straight line' }],
+    concentricBreath: 'brace',
+    eccentricBreath: 'inhale',
+    breathSummary: 'Smooth nasal breathing while keeping abs and glutes steadily braced.',
+    stabilizerMuscleIds: ['front_delts', 'glutes', 'triceps'],
+    alignmentCue: 'Align ears, shoulders, hips, knees, and ankles cleanly without looking forward.',
+    cycleMs: 2800,
+  }),
+
+  'core-reverse-plank': createExerciseSpec({
+    exerciseId: 'core-reverse-plank',
+    viewAngle: 'side',
+    propType: 'floor_mat',
+    startPose: buildHorizontalPose({
+      shoulderX: 74, shoulderY: 108, hipX: 124, hipY: 122, kneeX: 158, kneeY: 134, ankleX: 192, ankleY: 146,
+      elbowX: 68, elbowY: 126, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
+    }),
+    initPose: buildHorizontalPose({
+      shoulderX: 74, shoulderY: 106, hipX: 124, hipY: 118, kneeX: 158, kneeY: 132, ankleX: 192, ankleY: 146,
+      elbowX: 68, elbowY: 126, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
+    }),
+    peakPose: buildHorizontalPose({
+      shoulderX: 74, shoulderY: 105, hipX: 124, hipY: 116, kneeX: 158, kneeY: 131, ankleX: 192, ankleY: 146,
+      elbowX: 68, elbowY: 126, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
+    }),
+    incorrectPose: buildHorizontalPose({
+      shoulderX: 74, shoulderY: 112, hipX: 124, hipY: 142, kneeX: 158, kneeY: 144, ankleX: 192, ankleY: 146,
+      elbowX: 68, elbowY: 128, wristX: 64, wristY: 146, headOffsetX: -14, headOffsetY: 8, footDirX: 4,
+    }),
+    incorrectTitle: 'Dropping Hips & Head Hanging Back',
+    incorrectReason: 'Sinking pelvis takes tension off glutes and deep core while dropping the head strains neck.',
+    correctTitle: 'Lifted Chest & Straight Posterior Beam',
+    correctReason: 'Squeeze glutes lifting hips smoothly in line between palms and heels with chin softly tucked.',
+    anchors: [{ x: 64, y: 146, label: 'Palms planted' }, { x: 192, y: 146, label: 'Heels pressed' }],
+    startArrows: [{ x1: 124, y1: 136, x2: 124, y2: 114, label: 'Lift hips up' }],
+    midArrows: [{ x1: 74, y1: 106, x2: 192, y2: 146, label: 'Long straight line' }],
+    endArrows: [{ x1: 66, y1: 100, x2: 58, y2: 102, label: 'Keep neck neutral' }],
+    concentricBreath: 'brace',
+    eccentricBreath: 'inhale',
+    breathSummary: 'Exhale lifting into full posterior alignment; keep calm chest-opening breaths.',
+    stabilizerMuscleIds: ['rear_delts', 'hamstrings', 'spinal_erectors'],
+    alignmentCue: 'Drive chest upward toward ceiling and keep chin subtly tucked in line with spine.',
+    cycleMs: 2800,
+  }),
+
+  'core-shoulder-tap-plank': createExerciseSpec({
+    exerciseId: 'core-shoulder-tap-plank',
+    viewAngle: 'three-quarter',
+    propType: 'floor_mat',
+    startPose: buildHorizontalPose({
+      shoulderX: 184, shoulderY: 96, hipX: 124, hipY: 112, kneeX: 88, kneeY: 129, ankleX: 52, ankleY: 146,
+      elbowX: 186, elbowY: 120, wristX: 188, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+    }),
+    initPose: (() => {
+      const base = buildHorizontalPose({
+        shoulderX: 184, shoulderY: 96, hipX: 124, hipY: 112, kneeX: 88, kneeY: 129, ankleX: 52, ankleY: 146,
+        elbowX: 186, elbowY: 120, wristX: 188, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+      });
+      return {
+        ...base,
+        elbowR: { x: 194, y: 112 },
+        wristR: { x: 188, y: 118 },
+      };
+    })(),
+    peakPose: (() => {
+      const base = buildHorizontalPose({
+        shoulderX: 184, shoulderY: 96, hipX: 124, hipY: 112, kneeX: 88, kneeY: 129, ankleX: 52, ankleY: 146,
+        elbowX: 186, elbowY: 120, wristX: 188, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+      });
+      return {
+        ...base,
+        elbowR: { x: 198, y: 116 },
+        wristR: { x: 184, y: 97 },
+      };
+    })(),
+    incorrectPose: (() => {
+      const base = buildHorizontalPose({
+        shoulderX: 184, shoulderY: 100, hipX: 124, hipY: 138, kneeX: 88, kneeY: 142, ankleX: 52, ankleY: 146,
+        elbowX: 186, elbowY: 122, wristX: 188, wristY: 146, headOffsetX: 13, headOffsetY: -10, footDirX: 5,
+      });
+      return {
+        ...base,
+        elbowR: { x: 196, y: 122 },
+        wristR: { x: 184, y: 116 },
+      };
+    })(),
+    incorrectTitle: 'Rolling Hips Side-to-Side & Partial Taps',
+    incorrectReason: 'Rocking hips away from center or rushing short air taps bypasses anti-rotation core work.',
+    correctTitle: 'Motionless Pelvis & Crisp Alternating Shoulder Tap',
+    correctReason: 'Plant supporting hand firmly beneath shoulder, tap opposite shoulder cleanly, then place palm down.',
+    anchors: [{ x: 188, y: 146, label: 'Base hand planted' }, { x: 52, y: 146, label: 'Wider foot stance' }],
+    startArrows: [{ x1: 184, y1: 144, x2: 184, y2: 98, curved: true, sweep: 1, label: 'Tap opposite shoulder' }],
+    midArrows: [{ x1: 124, y1: 122, x2: 124, y2: 112, label: 'Keep hips square' }],
+    endArrows: [{ x1: 184, y1: 98, x2: 188, y2: 144, curved: true, sweep: 0, label: 'Return palm cleanly' }],
+    concentricBreath: 'exhale',
+    eccentricBreath: 'inhale',
+    breathSummary: 'Exhale crisply as hand lifts to tap shoulder; inhale placing hand softly back under chest.',
+    stabilizerMuscleIds: ['front_delts', 'glutes', 'spinal_erectors'],
+    alignmentCue: 'Imagine balancing a glass of water flat across your lower back during every tap.',
+    cycleMs: 2100,
+  }),
+
+  'core-plank-up-down': createExerciseSpec({
+    exerciseId: 'core-plank-up-down',
+    viewAngle: 'side',
+    propType: 'floor_mat',
+    startPose: buildHorizontalPose({
+      shoulderX: 188, shoulderY: 118, hipX: 126, hipY: 126, kneeX: 90, kneeY: 136, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 5,
+    }),
+    initPose: (() => {
+      const base = buildHorizontalPose({
+        shoulderX: 186, shoulderY: 106, hipX: 126, hipY: 118, kneeX: 90, kneeY: 132, ankleX: 54, ankleY: 146,
+        elbowX: 186, elbowY: 128, wristX: 188, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+      });
+      return {
+        ...base,
+        elbowR: { x: 184, y: 144 },
+        wristR: { x: 202, y: 146 },
+      };
+    })(),
+    peakPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 96, hipX: 126, hipY: 112, kneeX: 90, kneeY: 129, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 120, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+    }),
+    incorrectPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 108, hipX: 126, hipY: 140, kneeX: 90, kneeY: 143, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 126, wristX: 190, wristY: 146, headOffsetX: 13, headOffsetY: -10, footDirX: 5,
+    }),
+    incorrectTitle: 'Sagging Waist & Half-Locked Press',
+    incorrectReason: 'Collapsing torso or stopping half-bent cheats full triceps and anti-extension control.',
+    correctTitle: 'Forearm Plank to Locked High Plank & Controlled Return',
+    correctReason: 'Plant palm directly below shoulder, extend both arms cleanly to high plank, then lower back evenly.',
+    anchors: [{ x: 190, y: 146, label: 'Palm under shoulder' }, { x: 54, y: 146, label: 'Toes grounded' }],
+    startArrows: [{ x1: 186, y1: 122, x2: 186, y2: 94, label: 'Press to high plank' }],
+    midArrows: [{ x1: 126, y1: 126, x2: 126, y2: 110, label: 'Hold level hips' }],
+    endArrows: [{ x1: 186, y1: 94, x2: 186, y2: 122, label: 'Lower to forearms' }],
+    concentricBreath: 'exhale',
+    eccentricBreath: 'inhale',
+    breathSummary: 'Exhale pressing smoothly to straight arms; inhale lowering back onto forearms.',
+    stabilizerMuscleIds: ['front_delts', 'glutes', 'spinal_erectors'],
+    alignmentCue: 'Finish every repetition all the way to locked straight arms before returning to forearms.',
+    cycleMs: 2400,
+  }),
+
+  'core-knee-plank': createExerciseSpec({
+    exerciseId: 'core-knee-plank',
+    viewAngle: 'side',
+    propType: 'floor_mat',
+    startPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 118, hipX: 128, hipY: 126, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 138,
+      elbowX: 186, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 4,
+    }),
+    initPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 117, hipX: 128, hipY: 125, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 138,
+      elbowX: 186, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 4,
+    }),
+    peakPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 116, hipX: 128, hipY: 124, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 138,
+      elbowX: 186, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 4,
+    }),
+    incorrectPose: buildHorizontalPose({
+      shoulderX: 186, shoulderY: 120, hipX: 98, hipY: 110, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 144,
+      elbowX: 186, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: 6, footDirX: 4,
+    }),
+    incorrectTitle: 'Butt Shifted Back Over Knees',
+    incorrectReason: 'Piking hips backward turns the plank into a resting tabletop with minimal core demand.',
+    correctTitle: 'Straight Shoulder-Hip-Knee Line on Forearms',
+    correctReason: 'Shift shoulders over elbows and tuck pelvis slightly until thighs align smoothly with torso.',
+    anchors: [{ x: 186, y: 144, label: 'Forearms stacked' }, { x: 76, y: 146, label: 'Knees padded' }],
+    startArrows: [{ x1: 128, y1: 136, x2: 128, y2: 124, label: 'Tuck pelvis forward' }],
+    midArrows: [{ x1: 186, y1: 144, x2: 186, y2: 116, label: 'Press through elbows' }],
+    endArrows: [{ x1: 128, y1: 124, x2: 76, y2: 146, label: 'Straight hip-to-knee line' }],
+    concentricBreath: 'brace',
+    eccentricBreath: 'inhale',
+    breathSummary: 'Breathe calmly while maintaining steady abdominal tension from ribs to hips.',
+    stabilizerMuscleIds: ['front_delts', 'glutes', 'spinal_erectors'],
+    alignmentCue: 'Align ears, shoulders, hips, and grounded knees along one straight incline.',
+    cycleMs: 2800,
+  }),
 };
+

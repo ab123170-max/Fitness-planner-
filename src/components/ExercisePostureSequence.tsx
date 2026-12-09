@@ -11,7 +11,18 @@ interface ExercisePostureSequenceProps {
 export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = ({ exercise }) => {
   const spec = useMemo(() => getExerciseAnimation(exercise.id), [exercise.id]);
 
-  if (!spec) return null;
+  if (!spec) {
+    return (
+      <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 text-center space-y-1.5">
+        <h2 className="font-semibold text-base text-[#101828] dark:text-white">
+          Posture Demonstration Unavailable
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Verified keyframe posture diagrams are not available for {exercise.name}.
+        </p>
+      </section>
+    );
+  }
 
   const frames = [
     {
@@ -76,11 +87,13 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
                 </span>
               </div>
 
-              <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 overflow-hidden px-1 py-1">
+              <div className="rounded-xl bg-white border border-slate-200 overflow-hidden px-1 py-1">
                 <StickFigureStageSvg
                   spec={spec}
                   pose={frame.pose}
                   majorGroup={exercise.majorGroup}
+                  subGroup={exercise.subGroup}
+                  muscleIds={exercise.muscleIds}
                   breathing={frame.breath}
                   breathScale={frame.breath === 'inhale' ? 1.18 : 0.94}
                   effortLevel={frame.effort}
@@ -88,6 +101,7 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
                   showBreathing
                   showAnchors
                   showAlignmentLine
+                  studioLight
                 />
               </div>
 
@@ -121,17 +135,20 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
               <span>CORRECT FORM · {spec.correctTitle}</span>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#16A34A]/30 overflow-hidden px-2 py-1">
+            <div className="rounded-xl bg-white border border-[#16A34A]/35 overflow-hidden px-2 py-1">
               <StickFigureStageSvg
                 spec={spec}
                 pose={spec.peakPose}
                 majorGroup={exercise.majorGroup}
+                subGroup={exercise.subGroup}
+                muscleIds={exercise.muscleIds}
                 breathing={spec.concentricBreath}
                 effortLevel={0.9}
                 arrows={spec.midArrows}
                 showBreathing={false}
                 showAnchors
                 showAlignmentLine
+                studioLight
               />
             </div>
 
@@ -147,16 +164,19 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
               <span>AVOID THIS MISTAKE · {spec.incorrectTitle}</span>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-amber-400/40 overflow-hidden px-2 py-1">
+            <div className="rounded-xl bg-white border border-amber-400/50 overflow-hidden px-2 py-1">
               <StickFigureStageSvg
                 spec={spec}
                 pose={spec.incorrectPose}
                 majorGroup={exercise.majorGroup}
+                subGroup={exercise.subGroup}
+                muscleIds={exercise.muscleIds}
                 effortLevel={0.3}
                 isIncorrect
                 showBreathing={false}
                 showAnchors={false}
                 showAlignmentLine
+                studioLight
               />
             </div>
 

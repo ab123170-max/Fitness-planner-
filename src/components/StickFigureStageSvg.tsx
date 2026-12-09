@@ -6,13 +6,14 @@ import {
   MotionArrow,
   SkeletonPose,
 } from '../types/animation';
-import { MajorMuscleCategory } from '../types/fitness';
+import { MajorMuscleCategory, MuscleId } from '../types/fitness';
 
 interface StickFigureStageSvgProps {
   spec: ExerciseAnimationSpec;
   pose: SkeletonPose;
   majorGroup?: MajorMuscleCategory;
   subGroup?: string;
+  muscleIds?: MuscleId[];
   breathing?: BreathingPhase;
   breathScale?: number;
   effortLevel?: number;
@@ -21,6 +22,8 @@ interface StickFigureStageSvgProps {
   showBreathing?: boolean;
   showAnchors?: boolean;
   showAlignmentLine?: boolean;
+  showStartEndGhosts?: boolean;
+  studioLight?: boolean;
   compact?: boolean;
   className?: string;
 }
@@ -575,6 +578,8 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
   spec,
   pose,
   majorGroup,
+  subGroup,
+  muscleIds = [],
   breathing = 'brace',
   breathScale = 1,
   effortLevel = 0.5,
@@ -583,6 +588,8 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
   showBreathing = true,
   showAnchors = true,
   showAlignmentLine = true,
+  showStartEndGhosts = false,
+  studioLight = true,
   compact = false,
   className = '',
 }) => {
@@ -596,8 +603,45 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
   const accentColor = isIncorrect ? '#EF4444' : '#1769FF';
   const breathColor = breathing === 'inhale' ? '#0EA5E9' : breathing === 'exhale' ? '#16A34A' : '#F59E0B';
 
-  // Anatomical highlight centers on the active stick figure proportional to effort
-  const glowOpacity = compact ? 0.25 : 0.28 + effortLevel * 0.42;
+  const glowOpacity = compact ? 0.28 : 0.34 + effortLevel * 0.42;
+
+  const hasMuscleToken = (token: string) => {
+    const sub = (subGroup || '').toLowerCase();
+    return (
+      sub.includes(token) ||
+      muscleIds.some((m) => String(m).toLowerCase().includes(token))
+    );
+  };
+
+  const renderGhostPose = (ghostPose: SkeletonPose, strokeHex: string) => {
+    const gHipX = (ghostPose.hipL.x + ghostPose.hipR.x) / 2;
+    const gHipY = (ghostPose.hipL.y + ghostPose.hipR.y) / 2;
+    return (
+      <g
+        stroke={strokeHex}
+        fill="none"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray="3 2"
+        opacity="0.22"
+      >
+        <line x1={gHipX} y1={gHipY} x2={ghostPose.neck.x} y2={ghostPose.neck.y} />
+        <circle cx={ghostPose.head.x} cy={ghostPose.head.y} r="7.5" />
+        <line x1={ghostPose.shoulderL.x} y1={ghostPose.shoulderL.y} x2={ghostPose.elbowL.x} y2={ghostPose.elbowL.y} />
+        <line x1={ghostPose.elbowL.x} y1={ghostPose.elbowL.y} x2={ghostPose.wristL.x} y2={ghostPose.wristL.y} />
+        <line x1={ghostPose.hipL.x} y1={ghostPose.hipL.y} x2={ghostPose.kneeL.x} y2={ghostPose.kneeL.y} />
+        <line x1={ghostPose.kneeL.x} y1={ghostPose.kneeL.y} x2={ghostPose.ankleL.x} y2={ghostPose.ankleL.y} />
+      </g>
+    );
+  };
+
+  const primaryLimbColor = studioLight ? '#0F172A' : undefined;
+  const secondaryLimbColor = studioLight ? '#64748B' : undefined;
+  const headFillColor = studioLight ? '#FFFFFF' : undefined;
+  const gridStrokeColor = studioLight ? '#E2E8F0' : undefined;
+  const groundStrokeColor = studioLight ? '#CBD5E1' : undefined;
+  const anchorTextColor = studioLight ? '#475569' : undefined;
 
   return (
     <svg
@@ -633,7 +677,11 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
 
       {/* Studio Background Grid (subtle precision telemetry lines) */}
       {!compact && (
-        <g className="stroke-slate-200/70 dark:stroke-slate-800/70" strokeWidth="0.7">
+        <g
+          className={studioLight ? '' : 'stroke-slate-200/70 dark:stroke-slate-800/70'}
+          stroke={gridStrokeColor}
+          strokeWidth="0.8"
+        >
           <line x1="20" y1="50" x2="260" y2="50" strokeDasharray="2 4" />
           <line x1="20" y1="100" x2="260" y2="100" strokeDasharray="2 4" />
           <line x1="140" y1="16" x2="140" y2={spec.groundY} strokeDasharray="2 4" />
@@ -646,13 +694,22 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
         y1={spec.groundY}
         x2="262"
         y2={spec.groundY}
-        className="stroke-slate-300 dark:stroke-slate-700"
+        className={studioLight ? '' : 'stroke-slate-300 dark:stroke-slate-700'}
+        stroke={groundStrokeColor}
         strokeWidth="2"
         strokeLinecap="round"
       />
 
       {/* Dynamic Equipment / Machine Prop Layer */}
       {renderAnimatedProp(spec.propType, pose, spec.groundY, effortLevel)}
+
+      {/* Optional Start & Ending Ghost Silhouettes */}
+      {showStartEndGhosts && !compact && (
+        <g>
+          {renderGhostPose(spec.startPose, '#64748B')}
+          {renderGhostPose(spec.peakPose, '#1769FF')}
+        </g>
+      )}
 
       {/* Spine Alignment Guide Line */}
       {showAlignmentLine && (
@@ -668,37 +725,109 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
         />
       )}
 
-      {/* Active Muscle Highlight Glows Directly on Stick Figure */}
+      {/* Targeted Active Muscle Highlight Overlays */}
       <g opacity={glowOpacity}>
-        {(majorGroup === 'Chest' || majorGroup === 'Core & Abs') && (
-          <ellipse cx={pose.chest.x} cy={pose.chest.y} rx="10" ry="7" fill={accentColor} />
+        {majorGroup === 'Chest' && (
+          <>
+            <ellipse
+              cx={pose.chest.x}
+              cy={hasMuscleToken('upper') ? pose.chest.y - 4 : hasMuscleToken('lower') ? pose.chest.y + 4 : pose.chest.y}
+              rx="10.5"
+              ry="7"
+              fill={accentColor}
+            />
+          </>
         )}
+
+        {majorGroup === 'Core & Abs' && (
+          <>
+            {hasMuscleToken('oblique') ? (
+              <>
+                <ellipse cx={pose.spineMid.x - 4} cy={pose.spineMid.y + 3} rx="6" ry="7" fill={accentColor} />
+                <ellipse cx={pose.spineMid.x + 4} cy={pose.spineMid.y + 3} rx="6" ry="7" fill={accentColor} />
+              </>
+            ) : hasMuscleToken('lower') ? (
+              <ellipse cx={(pose.spineMid.x + hipMidX) / 2} cy={(pose.spineMid.y + hipMidY) / 2} rx="8" ry="6.5" fill={accentColor} />
+            ) : (
+              <ellipse cx={pose.spineMid.x} cy={pose.spineMid.y} rx="9" ry="8" fill={accentColor} />
+            )}
+          </>
+        )}
+
         {majorGroup === 'Back' && (
-          <ellipse cx={pose.spineMid.x} cy={pose.spineMid.y} rx="10" ry="9" fill={accentColor} />
+          <>
+            {hasMuscleToken('lower') || hasMuscleToken('erector') ? (
+              <ellipse cx={(pose.spineMid.x + hipMidX) / 2} cy={(pose.spineMid.y + hipMidY) / 2} rx="8.5" ry="7.5" fill={accentColor} />
+            ) : hasMuscleToken('lat') ? (
+              <>
+                <ellipse cx={pose.spineMid.x} cy={pose.spineMid.y - 2} rx="11" ry="8" fill={accentColor} />
+                <circle cx={pose.shoulderL.x} cy={pose.shoulderL.y + 5} r="5.5" fill={accentColor} />
+              </>
+            ) : (
+              <ellipse cx={(pose.neck.x + pose.spineMid.x) / 2} cy={(pose.neck.y + pose.spineMid.y) / 2} rx="10" ry="8" fill={accentColor} />
+            )}
+          </>
         )}
+
         {majorGroup === 'Shoulders' && (
           <>
             <circle cx={pose.shoulderL.x} cy={pose.shoulderL.y} r="7.5" fill={accentColor} />
             <circle cx={pose.shoulderR.x} cy={pose.shoulderR.y} r="6.5" fill={accentColor} />
+            {hasMuscleToken('trap') && (
+              <ellipse cx={pose.neck.x} cy={pose.neck.y + 4} rx="8" ry="4.5" fill={accentColor} />
+            )}
           </>
         )}
+
         {majorGroup === 'Arms' && (
           <>
-            <circle cx={(pose.shoulderL.x + pose.elbowL.x) / 2} cy={(pose.shoulderL.y + pose.elbowL.y) / 2} r="6.5" fill={accentColor} />
-            <circle cx={(pose.elbowL.x + pose.wristL.x) / 2} cy={(pose.elbowL.y + pose.wristL.y) / 2} r="5.5" fill={accentColor} />
+            {hasMuscleToken('bicep') || (!hasMuscleToken('tricep') && !hasMuscleToken('forearm') && !hasMuscleToken('wrist')) ? (
+              <circle cx={(pose.shoulderL.x + pose.elbowL.x) / 2} cy={(pose.shoulderL.y + pose.elbowL.y) / 2} r="7" fill={accentColor} />
+            ) : null}
+            {hasMuscleToken('tricep') && (
+              <ellipse
+                cx={(pose.shoulderL.x + pose.elbowL.x) / 2}
+                cy={(pose.shoulderL.y + pose.elbowL.y) / 2}
+                rx="7.5"
+                ry="5.5"
+                fill={accentColor}
+              />
+            )}
+            {(hasMuscleToken('forearm') || hasMuscleToken('wrist') || hasMuscleToken('grip')) && (
+              <circle cx={(pose.elbowL.x + pose.wristL.x) / 2} cy={(pose.elbowL.y + pose.wristL.y) / 2} r="6.5" fill={accentColor} />
+            )}
           </>
         )}
+
         {majorGroup === 'Legs' && (
           <>
-            <circle cx={pose.hipL.x} cy={pose.hipL.y} r="8" fill={accentColor} />
-            <circle cx={(pose.hipL.x + pose.kneeL.x) / 2} cy={(pose.hipL.y + pose.kneeL.y) / 2} r="7.5" fill={accentColor} />
+            {hasMuscleToken('glute') && (
+              <circle cx={hipMidX} cy={hipMidY} r="8.5" fill={accentColor} />
+            )}
+            {hasMuscleToken('calf') || hasMuscleToken('calves') || hasMuscleToken('soleus') ? (
+              <circle cx={(pose.kneeL.x + pose.ankleL.x) / 2} cy={(pose.kneeL.y + pose.ankleL.y) / 2} r="7.2" fill={accentColor} />
+            ) : hasMuscleToken('hamstring') ? (
+              <>
+                <circle cx={pose.hipL.x} cy={pose.hipL.y} r="6.5" fill={accentColor} />
+                <circle cx={(pose.hipL.x + pose.kneeL.x) / 2} cy={(pose.hipL.y + pose.kneeL.y) / 2} r="7.8" fill={accentColor} />
+              </>
+            ) : (
+              <>
+                <circle cx={(pose.hipL.x + pose.kneeL.x) / 2} cy={(pose.hipL.y + pose.kneeL.y) / 2} r="8" fill={accentColor} />
+                {!hasMuscleToken('quad') && (
+                  <circle cx={hipMidX} cy={hipMidY} r="7" fill={accentColor} />
+                )}
+              </>
+            )}
           </>
         )}
-        {majorGroup === 'Neck' && <circle cx={pose.neck.x} cy={pose.neck.y} r="6.5" fill={accentColor} />}
+
+        {majorGroup === 'Neck' && <circle cx={pose.neck.x} cy={pose.neck.y} r="6.8" fill={accentColor} />}
+
         {(majorGroup === 'Cardio & Conditioning' || majorGroup === 'Mobility & Flexibility') && (
           <>
             <circle cx={pose.chest.x} cy={pose.chest.y} r="9" fill={accentColor} />
-            <circle cx={(pose.hipL.x + pose.kneeL.x) / 2} cy={(pose.hipL.y + pose.kneeL.y) / 2} r="6.5" fill={accentColor} />
+            <circle cx={(pose.hipL.x + pose.kneeL.x) / 2} cy={(pose.hipL.y + pose.kneeL.y) / 2} r="6.8" fill={accentColor} />
           </>
         )}
       </g>
@@ -723,8 +852,9 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
       <g
         strokeLinecap="round"
         strokeLinejoin="round"
-        opacity="0.52"
-        className="stroke-slate-600 dark:stroke-slate-400"
+        opacity="0.54"
+        stroke={secondaryLimbColor}
+        className={studioLight ? '' : 'stroke-slate-600 dark:stroke-slate-400'}
       >
         <line x1={pose.hipR.x} y1={pose.hipR.y} x2={pose.kneeR.x} y2={pose.kneeR.y} strokeWidth="4.2" />
         <line x1={pose.kneeR.x} y1={pose.kneeR.y} x2={pose.ankleR.x} y2={pose.ankleR.y} strokeWidth="3.8" />
@@ -733,15 +863,15 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
         <line x1={pose.elbowR.x} y1={pose.elbowR.y} x2={pose.wristR.x} y2={pose.wristR.y} strokeWidth="3.5" />
       </g>
 
-      {/* TORSO & HEAD */}
+      {/* TORSO & HEAD (Always crisp dark stickman character in studioLight mode) */}
       <g strokeLinecap="round" strokeLinejoin="round">
-        {/* Pelvis / Torso */}
         <line
           x1={hipMidX}
           y1={hipMidY}
           x2={pose.spineMid.x}
           y2={pose.spineMid.y}
-          className="stroke-slate-900 dark:stroke-white"
+          stroke={primaryLimbColor}
+          className={studioLight ? '' : 'stroke-slate-900 dark:stroke-white'}
           strokeWidth="5.2"
         />
         <line
@@ -749,7 +879,8 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
           y1={pose.spineMid.y}
           x2={pose.neck.x}
           y2={pose.neck.y}
-          className="stroke-slate-900 dark:stroke-white"
+          stroke={primaryLimbColor}
+          className={studioLight ? '' : 'stroke-slate-900 dark:stroke-white'}
           strokeWidth="5.4"
         />
         <line
@@ -757,29 +888,31 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
           y1={pose.neck.y}
           x2={pose.head.x}
           y2={pose.head.y}
-          className="stroke-slate-800 dark:stroke-slate-100"
+          stroke={studioLight ? '#1E293B' : undefined}
+          className={studioLight ? '' : 'stroke-slate-800 dark:stroke-slate-100'}
           strokeWidth="3.6"
         />
         <circle
           cx={pose.head.x}
           cy={pose.head.y}
           r="9"
-          className="fill-white dark:fill-slate-900 stroke-slate-900 dark:stroke-white"
+          fill={headFillColor}
+          stroke={primaryLimbColor}
+          className={studioLight ? '' : 'fill-white dark:fill-slate-900 stroke-slate-900 dark:stroke-white'}
           strokeWidth="2.8"
         />
       </g>
 
-      {/* NEAR-SIDE LIMBS (Left/Front crisp foreground layer) */}
+      {/* NEAR-SIDE LIMBS (Left/Front crisp dark foreground layer) */}
       <g
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="stroke-slate-900 dark:stroke-white"
+        stroke={primaryLimbColor}
+        className={studioLight ? '' : 'stroke-slate-900 dark:stroke-white'}
       >
-        {/* Thigh, Shin, Foot */}
         <line x1={pose.hipL.x} y1={pose.hipL.y} x2={pose.kneeL.x} y2={pose.kneeL.y} strokeWidth="4.8" />
         <line x1={pose.kneeL.x} y1={pose.kneeL.y} x2={pose.ankleL.x} y2={pose.ankleL.y} strokeWidth="4.4" />
         <line x1={pose.ankleL.x} y1={pose.ankleL.y} x2={pose.footL.x} y2={pose.footL.y} strokeWidth="3.8" />
-        {/* Upper Arm, Forearm */}
         <line x1={pose.shoulderL.x} y1={pose.shoulderL.y} x2={pose.elbowL.x} y2={pose.elbowL.y} strokeWidth="4.4" />
         <line x1={pose.elbowL.x} y1={pose.elbowL.y} x2={pose.wristL.x} y2={pose.wristL.y} strokeWidth="4" />
       </g>
@@ -799,13 +932,14 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
         <g>
           {spec.anchors.map((anc, i) => (
             <g key={i}>
-              <circle cx={anc.x} cy={anc.y} r="3.5" fill="#16A34A" opacity="0.85" />
+              <circle cx={anc.x} cy={anc.y} r="3.5" fill="#16A34A" opacity="0.88" />
               {anc.label && (
                 <text
                   x={anc.x}
                   y={Math.min(174, anc.y + 13)}
                   textAnchor="middle"
-                  className="fill-slate-500 dark:fill-slate-400"
+                  fill={anchorTextColor}
+                  className={studioLight ? '' : 'fill-slate-500 dark:fill-slate-400'}
                   fontSize="7.5"
                   fontWeight="600"
                 >
@@ -845,3 +979,4 @@ export const StickFigureStageSvg: React.FC<StickFigureStageSvgProps> = ({
     </svg>
   );
 };
+

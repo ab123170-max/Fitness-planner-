@@ -50,10 +50,23 @@ interface PersistedDraft {
   elapsedSeconds: number;
   currentIdx: number;
   completedSetsMap: Record<string, number>;
+  completedRepsMap?: Record<string, number>;
   exerciseActiveMap?: Record<string, number>;
   skippedIds: string[];
   metricsMap: Record<string, ExerciseSessionMetrics>;
   replacedMap: Record<string, string>; // instanceId -> replacement exerciseId
+}
+
+function parseTargetRepsCount(repsStr: string): number {
+  const raw = (repsStr || '').trim().toLowerCase();
+  if (!raw || raw.includes('min') || raw.includes('sec') || /\ds\b/.test(raw)) {
+    return 0;
+  }
+  const match = raw.match(/(\d+)(?:\s*[-–]\s*(\d+))?/);
+  if (!match) return 10;
+  const low = Number(match[1]);
+  const high = match[2] ? Number(match[2]) : low;
+  return Math.max(1, Math.round((low + high) / 2));
 }
 
 export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfWeek }) => {
@@ -73,16 +86,20 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   const workoutDay = schedules.find((s) => s.dayOfWeek === dayOfWeek);
   const draftKey = `fitplanner_active_draft_${dayOfWeek}_${toLocalDateKey(new Date())}`;
 
-  const [started, setStarted] = useState(false);
+  // Workout timer starts automatically upon entering an active workout session
+  const [started, setStarted] = useState(true);
   const [paused, setPaused] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [completedSetsMap, setCompletedSetsMap] = useState<Record<string, number>>({});
+  const [completedRepsMap, setCompletedRepsMap] = useState<Record<string, number>>({});
   const [exerciseActiveMap, setExerciseActiveMap] = useState<Record<string, number>>({});
   const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
   const [metricsMap, setMetricsMap] = useState<Record<string, ExerciseSessionMetrics>>({});
   const [replacedMap, setReplacedMap] = useState<Record<string, string>>({});
   const [restoredDraftNotice, setRestoredDraftNotice] = useState(false);
+  const [autoAdvanceEnabled, setAutoAdvanceEnabled] = useState(true);
+  const [syncRepsToStickman, setSyncRepsToStickman] = useState(true);
 
   // Replace exercise inline picker
   const [showReplaceModal, setShowReplaceModal] = useState(false);
@@ -111,6 +128,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
         if (typeof parsed.elapsedSeconds === 'number') setElapsedSeconds(parsed.elapsedSeconds);
         if (typeof parsed.currentIdx === 'number') setCurrentIdx(parsed.currentIdx);
         if (parsed.completedSetsMap) setCompletedSetsMap(parsed.completedSetsMap);
+        if (parsed.completedRepsMap) setCompletedRepsMap(parsed.completedRepsMap);
         if (parsed.exerciseActiveMap) setExerciseActiveMap(parsed.exerciseActiveMap);
         if (Array.isArray(parsed.skippedIds)) setSkippedIds(new Set(parsed.skippedIds));
         if (parsed.metricsMap) setMetricsMap(parsed.metricsMap);
@@ -125,13 +143,14 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   // Auto-save draft while workout is active
   useEffect(() => {
     if (finishedSummary) return;
-    if (!started && elapsedSeconds === 0 && Object.keys(completedSetsMap).length === 0) return;
+    if (elapsedSeconds === 0 && Object.keys(completedSetsMap).length === 0) return;
     try {
       const draft: PersistedDraft = {
         started,
         elapsedSeconds,
         currentIdx,
         completedSetsMap,
+        completedRepsMap,
         exerciseActiveMap,
         skippedIds: Array.from(skippedIds),
         metricsMap,
@@ -147,6 +166,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     elapsedSeconds,
     currentIdx,
     completedSetsMap,
+    completedRepsMap,
     exerciseActiveMap,
     skippedIds,
     metricsMap,
@@ -332,6 +352,9 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   const liveCompletionPct =
     totalTargetSets > 0 ? Math.min(100, Math.round((totalCompletedSets / totalTargetSets) * 100)) : 0;
 
+  const currentSetRepsDone = completedRepsMap[activeInstId] ?? 0;
+  const targetRepsNum = parseTargetRepsCount(currentMetrics.reps || activeItem.scheduled.reps);
+
   const handleCompleteSet = () => {
     if (!started) setStarted(true);
     setPaused(false);
@@ -345,17 +368,33 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
 
     const nextCount = Math.min(activeItem.scheduled.sets, completedSets + 1);
     setCompletedSetsMap((prev) => ({ ...prev, [activeInstId]: nextCount }));
+    // Reset current set rep counter for the next set
+    setCompletedRepsMap((prev) => ({ ...prev, [activeInstId]: 0 }));
 
     const restDur = currentMetrics.restSecondsInput;
     if (nextCount < activeItem.scheduled.sets && restDur > 0) {
       setRestInitial(restDur);
       setRestRemaining(restDur);
-    } else if (nextCount >= activeItem.scheduled.sets && safeIdx < items.length - 1) {
+    } else if (
+      nextCount >= activeItem.scheduled.sets &&
+      autoAdvanceEnabled &&
+      safeIdx < items.length - 1
+    ) {
       if (restDur > 0) {
         setRestInitial(restDur);
         setRestRemaining(restDur);
       }
       setCurrentIdx((idx) => Math.min(items.length - 1, idx + 1));
+    }
+  };
+
+  const handleAddRepDelta = (delta: number) => {
+    if (!started) setStarted(true);
+    const nextReps = Math.max(0, currentSetRepsDone + delta);
+    if (targetRepsNum > 0 && nextReps >= targetRepsNum) {
+      handleCompleteSet();
+    } else {
+      setCompletedRepsMap((prev) => ({ ...prev, [activeInstId]: nextReps }));
     }
   };
 
@@ -417,11 +456,13 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     } catch {
       // ignore
     }
-    setStarted(false);
+    setStarted(true);
     setPaused(false);
     setElapsedSeconds(0);
     setCurrentIdx(0);
     setCompletedSetsMap({});
+    setCompletedRepsMap({});
+    setExerciseActiveMap({});
     setSkippedIds(new Set());
     setMetricsMap({});
     setReplacedMap({});
@@ -853,6 +894,12 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
             <h1 className="font-display text-3xl font-bold text-[#101828] dark:text-white">
               {activeEx.name}
             </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Target Muscles: <strong className="text-[#101828] dark:text-slate-200">{activeEx.primaryMuscle}</strong>
+              {activeEx.targetMuscles.length > 1
+                ? ` (${activeEx.targetMuscles.slice(0, 3).join(', ')})`
+                : ''}
+            </p>
           </div>
           <div className="flex items-center gap-4 text-sm">
             <div>
@@ -867,7 +914,7 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
                     }))
                   }
                   aria-label="Decrease completed sets"
-                  className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 font-mono-num text-xs font-bold"
+                  className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 font-mono-num text-xs font-bold"
                 >
                   -
                 </button>
@@ -876,23 +923,93 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const nextVal = Math.min(activeItem.scheduled.sets + 5, completedSets + 1);
                     setCompletedSetsMap((prev) => ({
                       ...prev,
-                      [activeInstId]: Math.min(activeItem.scheduled.sets + 5, completedSets + 1),
-                    }))
-                  }
+                      [activeInstId]: nextVal,
+                    }));
+                    if (
+                      nextVal >= activeItem.scheduled.sets &&
+                      autoAdvanceEnabled &&
+                      safeIdx < items.length - 1
+                    ) {
+                      setCurrentIdx((idx) => Math.min(items.length - 1, idx + 1));
+                    }
+                  }}
                   aria-label="Increase completed sets"
-                  className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 font-mono-num text-xs font-bold"
+                  className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 font-mono-num text-xs font-bold"
                 >
                   +
                 </button>
               </div>
             </div>
             <div>
-              <span className="text-xs text-slate-500 block">Target</span>
-              <span className="font-mono-num font-bold text-lg">{activeItem.scheduled.reps}</span>
+              <span className="text-xs text-slate-500 block">Prescribed</span>
+              <span className="font-mono-num font-bold text-lg">
+                {activeItem.scheduled.sets} × {activeItem.scheduled.reps}
+              </span>
             </div>
+          </div>
+        </div>
+
+        {/* Real-Time Rep Counter + Stickman Pace Sync */}
+        <div className="rounded-2xl bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-900/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2.5">
+            <span className="font-semibold text-[#101828] dark:text-slate-100">
+              Reps Tracked (Set {Math.min(activeItem.scheduled.sets, completedSets + 1)}):
+            </span>
+            <span className="font-mono-num font-bold text-base text-[#1769FF]">
+              {targetRepsNum > 0
+                ? `${currentSetRepsDone} / ${targetRepsNum}`
+                : `${currentSetRepsDone} cycles`}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleAddRepDelta(-1)}
+              className="min-h-[36px] min-w-[36px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num font-bold"
+            >
+              -1
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddRepDelta(1)}
+              className="min-h-[36px] px-2.5 rounded-lg bg-[#1769FF] text-white font-mono-num font-bold"
+            >
+              +1 Rep
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddRepDelta(5)}
+              className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num font-bold"
+            >
+              +5
+            </button>
+            <button
+              type="button"
+              onClick={() => setSyncRepsToStickman((s) => !s)}
+              className={`min-h-[36px] px-2.5 rounded-lg border font-semibold ${
+                syncRepsToStickman
+                  ? 'border-[#16A34A]/50 bg-emerald-50 dark:bg-emerald-950/30 text-[#16A34A]'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-500'
+              }`}
+            >
+              {syncRepsToStickman ? 'Tempo Sync On' : 'Tempo Sync Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoAdvanceEnabled((a) => !a)}
+              className={`min-h-[36px] px-2.5 rounded-lg border font-semibold ${
+                autoAdvanceEnabled
+                  ? 'border-[#1769FF]/40 bg-white dark:bg-slate-900 text-[#1769FF]'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-500'
+              }`}
+            >
+              {autoAdvanceEnabled ? 'Auto-Next On' : 'Manual Next'}
+            </button>
           </div>
         </div>
 
@@ -955,7 +1072,26 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           </button>
         </div>
 
-        <ExerciseAnimator exercise={activeEx} workoutCompact />
+        <ExerciseAnimator
+          exercise={activeEx}
+          workoutCompact
+          prescribedMeta={`${activeItem.scheduled.sets} × ${activeItem.scheduled.reps}`}
+          prevDisabled={safeIdx <= 0}
+          nextDisabled={safeIdx >= items.length - 1}
+          onPrevExercise={() => {
+            setRestRemaining(null);
+            setCurrentIdx((idx) => Math.max(0, idx - 1));
+          }}
+          onNextExercise={() => {
+            setRestRemaining(null);
+            setCurrentIdx((idx) => Math.min(items.length - 1, idx + 1));
+          }}
+          onRepComplete={() => {
+            if (started && !paused && restRemaining === null && syncRepsToStickman) {
+              handleAddRepDelta(1);
+            }
+          }}
+        />
 
         {/* Detailed Set / Weight / Duration / Distance / Rest / Form Logging Inputs */}
         <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">

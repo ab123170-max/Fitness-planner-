@@ -1,4 +1,4 @@
-import { Exercise } from '../types/fitness';
+import { Exercise, PlankVariationId } from '../types/fitness';
 import {
   CameraGuidanceSpec,
   FramingStatus,
@@ -33,21 +33,65 @@ export const LM = {
   FOOT_R: 32,
 } as const;
 
+export function resolvePlankVariation(
+  exercise: Exercise,
+  override?: PlankVariationId | null
+): PlankVariationId | null {
+  if (override) return override;
+  const id = exercise.id.toLowerCase();
+  if (id === 'cal-planks') return 'forearm_plank';
+  if (id === 'core-high-plank') return 'high_plank';
+  if (id === 'core-side-planks') return 'side_plank_left';
+  if (id === 'core-reverse-plank') return 'reverse_plank';
+  if (id === 'core-shoulder-tap-plank') return 'shoulder_tap_plank';
+  if (id === 'core-plank-up-down') return 'plank_up_down';
+  if (id === 'core-knee-plank') return 'knee_plank';
+  return null;
+}
+
 export interface BiomechanicsProfile {
   archetype: TrackingArchetype;
   isIsometric: boolean;
+  plankSubType?: PlankVariationId;
+  skipAnkleFramingCheck?: boolean;
   cameraGuidance: CameraGuidanceSpec;
   targetCycleMs: number;
   repLabel: string;
 }
 
-export function getExerciseBiomechanicsProfile(exercise: Exercise): BiomechanicsProfile {
+export function getExerciseBiomechanicsProfile(
+  exercise: Exercise,
+  plankOverride?: PlankVariationId | null
+): BiomechanicsProfile {
   const id = exercise.id.toLowerCase();
   const name = exercise.name.toLowerCase();
   const diagram = exercise.diagramType;
+  const plankSubType = resolvePlankVariation(exercise, plankOverride);
 
-  // 1. Isometric / Hold exercises
+  // 0. Dynamic Plank Variations (Repetition Counter via Camera)
+  if (plankSubType === 'shoulder_tap_plank' || plankSubType === 'plank_up_down') {
+    const isShoulderTap = plankSubType === 'shoulder_tap_plank';
+    return {
+      archetype: 'plank_dynamic',
+      isIsometric: false,
+      plankSubType,
+      repLabel: isShoulderTap ? 'Completed Taps' : 'Completed Reps',
+      targetCycleMs: isShoulderTap ? 2100 : 2400,
+      cameraGuidance: {
+        recommendedAngle: isShoulderTap ? '45° Front-Side Angle' : 'Side View',
+        phoneHeight: 'Low floor height (30–50 cm off the ground)',
+        distanceMeters: '1.8–2.5 m (6–8 ft) back',
+        framingTip: isShoulderTap
+          ? 'Angle slightly toward your front so both hands, shoulders, and hips stay visible.'
+          : 'Position sideways so elbows, shoulders, hips, and ankles stay framed.',
+        requiredRegions: ['upper', 'torso', 'lower'],
+      },
+    };
+  }
+
+  // 1. Isometric / Hold exercises (Static Planks + General Holds)
   if (
+    plankSubType !== null ||
     diagram === 'plank' ||
     id.includes('plank') ||
     id.includes('dead-hang') ||
@@ -56,14 +100,20 @@ export function getExerciseBiomechanicsProfile(exercise: Exercise): Biomechanics
     id.includes('chin-tuck') ||
     (exercise.category === 'Flexibility' && !name.includes('circle') && !name.includes('cat-cow'))
   ) {
-    const isSidePlank = id.includes('side-plank');
+    const isSidePlank =
+      plankSubType === 'side_plank_left' ||
+      plankSubType === 'side_plank_right' ||
+      id.includes('side-plank');
+    const isKneePlank = plankSubType === 'knee_plank';
     const isSeatedUpper =
       exercise.majorGroup === 'Neck' || id.includes('shoulder-stretch') || id.includes('chest-stretch');
     return {
       archetype: 'plank',
       isIsometric: true,
-      repLabel: 'Clean Hold (s)',
-      targetCycleMs: 3000,
+      plankSubType: plankSubType ?? undefined,
+      skipAnkleFramingCheck: isKneePlank,
+      repLabel: 'Hold Time (s)',
+      targetCycleMs: 2800,
       cameraGuidance: {
         recommendedAngle: isSidePlank || isSeatedUpper ? 'Front View' : 'Side View',
         phoneHeight: isSeatedUpper
@@ -72,6 +122,8 @@ export function getExerciseBiomechanicsProfile(exercise: Exercise): Biomechanics
         distanceMeters: '1.8–2.5 m (6–8 ft) back',
         framingTip: isSeatedUpper
           ? 'Keep head, shoulders, arms, and hips centered in frame.'
+          : isKneePlank
+          ? 'Keep head, shoulders, hips, and grounded knees clearly visible.'
           : 'Show your full horizontal body from head to heels.',
         requiredRegions: isSeatedUpper ? ['upper', 'torso'] : ['upper', 'torso', 'lower'],
       },
@@ -334,7 +386,8 @@ function angleFromVerticalDeg(top: NormalizedLandmark, bottom: NormalizedLandmar
 
 function checkFraming(
   landmarks: NormalizedLandmark[] | null,
-  requiredRegions: Array<'upper' | 'torso' | 'lower'>
+  requiredRegions: Array<'upper' | 'torso' | 'lower'>,
+  skipAnkleCheck = false
 ): { status: FramingStatus; primarySide: 'L' | 'R' } {
   if (!landmarks || landmarks.length < 33) {
     return { status: 'low_confidence', primarySide: 'L' };
@@ -369,10 +422,10 @@ function checkFraming(
     checkIndices.push(LM.HIP_L, LM.HIP_R);
   }
   if (requiredRegions.includes('lower')) {
-    checkIndices.push(
-      primarySide === 'L' ? LM.KNEE_L : LM.KNEE_R,
-      primarySide === 'L' ? LM.ANKLE_L : LM.ANKLE_R
-    );
+    checkIndices.push(primarySide === 'L' ? LM.KNEE_L : LM.KNEE_R);
+    if (!skipAnkleCheck) {
+      checkIndices.push(primarySide === 'L' ? LM.ANKLE_L : LM.ANKLE_R);
+    }
   }
 
   let lowCount = 0;
@@ -387,6 +440,7 @@ function checkFraming(
   }
 
   const missingLowerAnkles =
+    !skipAnkleCheck &&
     requiredRegions.includes('lower') &&
     Math.max(landmarks[LM.ANKLE_L].visibility ?? 0, landmarks[LM.ANKLE_R].visibility ?? 0) < 0.35;
 
@@ -402,6 +456,7 @@ function checkFraming(
 export class ExercisePostureEngine {
   private readonly profile: BiomechanicsProfile;
   private readonly exercise: Exercise;
+  private readonly plankSubType: PlankVariationId | null;
 
   private repCount = 0;
   private phase: RepPhase = 'ready';
@@ -411,6 +466,8 @@ export class ExercisePostureEngine {
   private holdSeconds = 0;
   private cleanHoldStreakSeconds = 0;
   private lastTickMs = 0;
+  private dynamicPlankActiveSide: 'L' | 'R' | null = null;
+  private dynamicPlankSawBadAlignment = false;
 
   private repDurations: number[] = [];
   private repRanges: number[] = [];
@@ -418,13 +475,18 @@ export class ExercisePostureEngine {
   private lastCompletedNoticeAt = 0;
   private baselineCalibratedValue: number | null = null;
 
-  constructor(exercise: Exercise) {
+  constructor(exercise: Exercise, plankSubTypeOverride?: PlankVariationId | null) {
     this.exercise = exercise;
-    this.profile = getExerciseBiomechanicsProfile(exercise);
+    this.profile = getExerciseBiomechanicsProfile(exercise, plankSubTypeOverride);
+    this.plankSubType = this.profile.plankSubType ?? null;
   }
 
   public getProfile(): BiomechanicsProfile {
     return this.profile;
+  }
+
+  public getPlankSubType(): PlankVariationId | null {
+    return this.plankSubType;
   }
 
   public resetForNewSet(): void {
@@ -436,6 +498,8 @@ export class ExercisePostureEngine {
     this.holdSeconds = 0;
     this.cleanHoldStreakSeconds = 0;
     this.lastTickMs = 0;
+    this.dynamicPlankActiveSide = null;
+    this.dynamicPlankSawBadAlignment = false;
     this.repDurations = [];
     this.repRanges = [];
     this.scoreWindow = [];
@@ -447,7 +511,11 @@ export class ExercisePostureEngine {
     landmarks: NormalizedLandmark[] | null,
     nowMs: number
   ): PostureEvaluationState {
-    const framing = checkFraming(landmarks, this.profile.cameraGuidance.requiredRegions);
+    const framing = checkFraming(
+      landmarks,
+      this.profile.cameraGuidance.requiredRegions,
+      this.profile.skipAnkleFramingCheck
+    );
 
     if (framing.status === 'low_confidence' || !landmarks) {
       this.lastTickMs = nowMs;
@@ -546,6 +614,8 @@ export class ExercisePostureEngine {
       measuredAngles: analysis.measuredAngles,
       flaggedJoints: feedback.flaggedJointIndices,
       repJustCompleted: analysis.repJustCompleted,
+      inStartPosition: analysis.inStartPosition,
+      plankSubType: this.plankSubType ?? undefined,
     };
   }
 
@@ -596,6 +666,179 @@ export class ExercisePostureEngine {
     return true;
   }
 
+  private analyzePlankAlignment(
+    lm: NormalizedLandmark[],
+    side: 'L' | 'R',
+    plankType: PlankVariationId
+  ): {
+    inPlankPose: boolean;
+    alignDeg: number;
+    elbowDeg: number;
+    neckDeviationDeg: number;
+    frameScore: number;
+    feedback: LiveFeedbackMessage;
+    measuredAngles: MeasuredJointAngle[];
+  } {
+    const sIdx = side === 'L' ? LM.SHOULDER_L : LM.SHOULDER_R;
+    const eIdx = side === 'L' ? LM.ELBOW_L : LM.ELBOW_R;
+    const wIdx = side === 'L' ? LM.WRIST_L : LM.WRIST_R;
+    const hIdx = side === 'L' ? LM.HIP_L : LM.HIP_R;
+    const kIdx = side === 'L' ? LM.KNEE_L : LM.KNEE_R;
+    const aIdx = side === 'L' ? LM.ANKLE_L : LM.ANKLE_R;
+
+    const shoulder = lm[sIdx];
+    const elbow = lm[eIdx];
+    const wrist = lm[wIdx];
+    const hip = lm[hIdx];
+    const endJoint = plankType === 'knee_plank' ? lm[kIdx] : lm[aIdx];
+    const nose = lm[LM.NOSE];
+
+    const torsoLen = Math.max(0.08, dist2D(shoulder, hip));
+    const spanX = Math.abs(shoulder.x - endJoint.x);
+    const spanY = Math.abs(shoulder.y - endJoint.y);
+
+    // Check horizontal-ish body orientation (standing vertical gives spanY >> spanX)
+    const isHorizontalOrientation = spanX > spanY * 0.78 && dist2D(shoulder, endJoint) > 0.16;
+    // Also verify upper body is supported (shoulder higher up on screen than wrist/elbow support)
+    const supportY = Math.max(elbow.y, wrist.y);
+    const bodyLiftedOffMat =
+      plankType === 'shoulder_tap_plank' || plankType === 'plank_up_down'
+        ? Math.min(lm[LM.ELBOW_L].y, lm[LM.ELBOW_R].y, lm[LM.WRIST_L].y, lm[LM.WRIST_R].y) >
+          Math.min(lm[LM.SHOULDER_L].y, lm[LM.SHOULDER_R].y) - 0.04
+        : supportY > shoulder.y - 0.025;
+
+    const inPlankPose = isHorizontalOrientation && bodyLiftedOffMat;
+    const alignDeg = Math.round(angleDeg(shoulder, hip, endJoint));
+    const elbowDeg = Math.round(angleDeg(shoulder, elbow, wrist));
+
+    // Signed vertical offset of hip relative to straight shoulder->ankle/knee beam (+ = hip sagging down on screen)
+    const lineMidY = (shoulder.y + endJoint.y) * 0.5;
+    const hipOffset = hip.y - lineMidY;
+
+    // Shoulder stacking check relative to supporting elbow (forearm/side/knee) or wrist (high/reverse/shoulder-tap)
+    const stackJoint =
+      plankType === 'forearm_plank' ||
+      plankType === 'knee_plank' ||
+      plankType === 'side_plank_left' ||
+      plankType === 'side_plank_right'
+        ? elbow
+        : wrist;
+    const shoulderStackRatio = Math.abs(shoulder.x - stackJoint.x) / torsoLen;
+
+    // Head/neck alignment angle relative to hip->shoulder vector (180 deg = perfectly inline)
+    const neckLineDeg = Math.round(angleDeg(hip, shoulder, nose));
+    const neckDeviationDeg = Math.abs(180 - neckLineDeg);
+
+    let score = clamp(Math.round(100 - Math.max(0, 174 - alignDeg) * 1.9), 42, 100);
+    let feedback: LiveFeedbackMessage = {
+      text: 'Perfect posture!',
+      severity: 'good',
+      flaggedJointIndices: [],
+    };
+
+    if (!inPlankPose) {
+      return {
+        inPlankPose: false,
+        alignDeg,
+        elbowDeg,
+        neckDeviationDeg,
+        frameScore: 55,
+        feedback: {
+          text: 'Get into plank position to auto-start.',
+          severity: 'neutral',
+          flaggedJointIndices: [sIdx, hIdx],
+        },
+        measuredAngles: [
+          {
+            id: 'plank_line',
+            label: 'Body Line',
+            degrees: alignDeg,
+            landmarkIndex: hIdx,
+            status: 'caution',
+          },
+        ],
+      };
+    }
+
+    const isSide = plankType === 'side_plank_left' || plankType === 'side_plank_right';
+    if (hipOffset > 0.048) {
+      score = Math.min(score, 62);
+      feedback = {
+        text: 'Keep your hips up.',
+        severity: 'warning',
+        voiceText: 'Keep your hips up',
+        flaggedJointIndices: [hIdx],
+      };
+    } else if (hipOffset > 0.026) {
+      score = Math.min(score, 74);
+      feedback = {
+        text: "Don't drop your hips.",
+        severity: 'warning',
+        voiceText: "Don't drop your hips",
+        flaggedJointIndices: [hIdx],
+      };
+    } else if (hipOffset < -0.036 || alignDeg < 160) {
+      score = Math.min(score, 70);
+      feedback = {
+        text: 'Keep your back straight.',
+        severity: 'warning',
+        voiceText: 'Keep your back straight',
+        flaggedJointIndices: [hIdx, sIdx],
+      };
+    } else if (
+      (isSide && Math.abs(lm[LM.SHOULDER_L].x - lm[LM.SHOULDER_R].x) > torsoLen * 0.42) ||
+      (!isSide && plankType !== 'shoulder_tap_plank' && shoulderStackRatio > 0.46)
+    ) {
+      score = Math.min(score, 78);
+      feedback = {
+        text: 'Align your shoulders.',
+        severity: 'caution',
+        voiceText: 'Align your shoulders over your support arm',
+        flaggedJointIndices: [sIdx, eIdx],
+      };
+    } else if (neckDeviationDeg > 42) {
+      score = Math.min(score, 80);
+      feedback = {
+        text: 'Keep your neck neutral.',
+        severity: 'caution',
+        voiceText: 'Keep your neck neutral in line with your spine',
+        flaggedJointIndices: [LM.NOSE, sIdx],
+      };
+    }
+
+    return {
+      inPlankPose,
+      alignDeg,
+      elbowDeg,
+      neckDeviationDeg,
+      frameScore: score,
+      feedback,
+      measuredAngles: [
+        {
+          id: 'plank_line',
+          label: 'Body Line',
+          degrees: alignDeg,
+          landmarkIndex: hIdx,
+          status: alignDeg >= 162 && hipOffset <= 0.026 && hipOffset >= -0.036 ? 'good' : 'warning',
+        },
+        {
+          id: 'shoulder_stack',
+          label: plankType === 'plank_up_down' ? 'Elbow' : 'Neck Line',
+          degrees: plankType === 'plank_up_down' ? elbowDeg : neckLineDeg,
+          landmarkIndex: plankType === 'plank_up_down' ? eIdx : sIdx,
+          status:
+            plankType === 'plank_up_down'
+              ? elbowDeg >= 148 || elbowDeg <= 115
+                ? 'good'
+                : 'caution'
+              : neckDeviationDeg <= 42
+              ? 'good'
+              : 'caution',
+        },
+      ],
+    };
+  }
+
   private analyzeArchetype(
     lm: NormalizedLandmark[],
     side: 'L' | 'R',
@@ -607,6 +850,7 @@ export class ExercisePostureEngine {
     measuredAngles: MeasuredJointAngle[];
     feedback: LiveFeedbackMessage;
     repJustCompleted: boolean;
+    inStartPosition?: boolean;
   } {
     const sIdx = side === 'L' ? LM.SHOULDER_L : LM.SHOULDER_R;
     const eIdx = side === 'L' ? LM.ELBOW_L : LM.ELBOW_R;
@@ -667,7 +911,7 @@ export class ExercisePostureEngine {
         // Real posture score & specific cue
         let score = 96;
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Correct posture.',
           severity: 'good',
           flaggedJointIndices: [],
         };
@@ -683,17 +927,17 @@ export class ExercisePostureEngine {
         } else if (kneeCave) {
           score -= 22;
           feedback = {
-            text: 'Keep your knees aligned.',
+            text: 'Maintain your balance.',
             severity: 'warning',
-            voiceText: 'Keep your knees aligned over your toes',
+            voiceText: 'Maintain your balance and keep your knees aligned over your toes',
             flaggedJointIndices: [LM.KNEE_L, LM.KNEE_R],
           };
         } else if (this.phase === 'eccentric' && kneeDeg > 112 && nowMs - this.phaseEnteredAt > 850) {
           score -= 14;
           feedback = {
-            text: 'Lower your hips.',
+            text: 'Lower your body further.',
             severity: 'caution',
-            voiceText: 'Lower your hips to parallel',
+            voiceText: 'Lower your body further until your thighs are parallel',
             flaggedJointIndices: [hIdx, kIdx],
           };
         } else if (this.repDurations.length > 0 && this.repDurations[this.repDurations.length - 1] < 900) {
@@ -767,11 +1011,12 @@ export class ExercisePostureEngine {
 
         let score = 95;
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Correct posture.',
           severity: 'good',
           flaggedJointIndices: [],
         };
 
+        const lateralSway = Math.abs(lm[LM.SHOULDER_L].y - lm[LM.SHOULDER_R].y);
         if (torsoLean > 30) {
           score -= 22;
           feedback = {
@@ -780,12 +1025,20 @@ export class ExercisePostureEngine {
             voiceText: 'Keep your torso upright and back straight',
             flaggedJointIndices: [sIdx, hIdx],
           };
+        } else if (lateralSway > 0.085) {
+          score -= 16;
+          feedback = {
+            text: 'Maintain your balance.',
+            severity: 'caution',
+            voiceText: 'Maintain your balance with shoulders level',
+            flaggedJointIndices: [LM.SHOULDER_L, LM.SHOULDER_R],
+          };
         } else if (this.phase === 'eccentric' && leadKnee > 115 && nowMs - this.phaseEnteredAt > 900) {
           score -= 14;
           feedback = {
-            text: 'Lower your hips.',
+            text: 'Lower your body further.',
             severity: 'caution',
-            voiceText: 'Lower your hips until your knee reaches ninety degrees',
+            voiceText: 'Lower your body further until your knee reaches ninety degrees',
             flaggedJointIndices: [leadIdx],
           };
         }
@@ -851,7 +1104,7 @@ export class ExercisePostureEngine {
 
         let score = 96;
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Correct posture.',
           severity: 'good',
           flaggedJointIndices: [],
         };
@@ -859,9 +1112,9 @@ export class ExercisePostureEngine {
         if (bodyAlignDeg < 156 && hipOffset < -0.04) {
           score -= 22;
           feedback = {
-            text: 'Lower your hips.',
+            text: 'Lower your body further.',
             severity: 'warning',
-            voiceText: 'Lower your hips to form a straight line',
+            voiceText: 'Lower your hips into a straight line',
             flaggedJointIndices: [hIdx],
           };
         } else if (bodyAlignDeg < 156 && hipOffset > 0.04) {
@@ -872,12 +1125,20 @@ export class ExercisePostureEngine {
             voiceText: 'Brace your core and keep your back straight',
             flaggedJointIndices: [hIdx, sIdx],
           };
+        } else if (this.phase === 'eccentric' && elbowDeg > 108 && nowMs - this.phaseEnteredAt > 950) {
+          score -= 14;
+          feedback = {
+            text: 'Lower your body further.',
+            severity: 'caution',
+            voiceText: 'Lower your chest closer to the floor',
+            flaggedJointIndices: [eIdx],
+          };
         } else if (this.phase === 'concentric' && elbowDeg < 150 && nowMs - this.phaseEnteredAt > 1100) {
           score -= 10;
           feedback = {
-            text: 'Extend your arms.',
+            text: 'Keep your elbows aligned.',
             severity: 'caution',
-            voiceText: 'Extend your arms smoothly at the top',
+            voiceText: 'Extend smoothly and keep your elbows aligned',
             flaggedJointIndices: [eIdx],
           };
         } else if (this.repDurations.length > 0 && this.repDurations[this.repDurations.length - 1] < 850) {
@@ -950,7 +1211,7 @@ export class ExercisePostureEngine {
 
         let score = 96;
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Correct posture.',
           severity: 'good',
           flaggedJointIndices: [],
         };
@@ -958,9 +1219,9 @@ export class ExercisePostureEngine {
         if (upperArmSwingDeg > 34) {
           score -= clamp((upperArmSwingDeg - 32) * 1.4, 14, 30);
           feedback = {
-            text: 'Control your movement.',
+            text: 'Keep your elbows aligned.',
             severity: 'warning',
-            voiceText: 'Pin your elbows at your sides and avoid swinging',
+            voiceText: 'Keep your elbows aligned by your sides and avoid swinging',
             flaggedJointIndices: [eIdx, sIdx],
           };
         } else if (torsoLeanDeg > 20) {
@@ -1054,7 +1315,7 @@ export class ExercisePostureEngine {
 
         let score = 95;
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Correct posture.',
           severity: 'good',
           flaggedJointIndices: [],
         };
@@ -1070,9 +1331,9 @@ export class ExercisePostureEngine {
         } else if (asymmetry > 22 && elev > 45) {
           score -= 16;
           feedback = {
-            text: 'Control your movement.',
+            text: 'Keep your elbows aligned.',
             severity: 'caution',
-            voiceText: 'Raise both arms evenly',
+            voiceText: 'Keep your elbows aligned and raise both arms evenly',
             flaggedJointIndices: [LM.ELBOW_L, LM.ELBOW_R],
           };
         } else if (!isRaise && this.phase === 'concentric' && avgElbow < 145 && nowMs - this.phaseEnteredAt > 900) {
@@ -1111,9 +1372,36 @@ export class ExercisePostureEngine {
       }
 
       case 'plank': {
+        if (this.plankSubType) {
+          const plankCheck = this.analyzePlankAlignment(lm, side, this.plankSubType);
+          if (plankCheck.inPlankPose) {
+            this.holdSeconds += dtSec;
+            if (plankCheck.feedback.severity === 'good') {
+              this.cleanHoldStreakSeconds += dtSec;
+              this.phase = 'hold_active';
+            } else {
+              this.cleanHoldStreakSeconds = 0;
+              this.phase = 'hold_paused';
+            }
+          } else {
+            this.cleanHoldStreakSeconds = 0;
+            this.phase = 'hold_paused';
+          }
+
+          const breathCycle = plankCheck.inPlankPose ? (nowMs % 3200) / 3200 : 0.05;
+          return {
+            frameScore: plankCheck.frameScore,
+            syncCycleProgress: breathCycle,
+            measuredAngles: plankCheck.measuredAngles,
+            feedback: plankCheck.feedback,
+            repJustCompleted: false,
+            inStartPosition: plankCheck.inPlankPose,
+          };
+        }
+
         const alignDeg = Math.round(angleDeg(shoulder, hip, ankle));
         const lineY = (shoulder.y + ankle.y) * 0.5;
-        const hipOffset = hip.y - lineY; // positive = sagging downward on screen, negative = piking high
+        const hipOffset = hip.y - lineY;
         const isGoodHold = alignDeg >= 162;
 
         this.holdSeconds += dtSec;
@@ -1127,16 +1415,17 @@ export class ExercisePostureEngine {
 
         let score = clamp(Math.round(100 - Math.max(0, 174 - alignDeg) * 2.1), 40, 100);
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Perfect posture!',
           severity: 'good',
           flaggedJointIndices: [],
         };
 
-        if (!isGoodHold && hipOffset < -0.035) {
+        if (!isGoodHold && hipOffset > 0.035) {
+          score = Math.min(score, 68);
           feedback = {
-            text: 'Lower your hips.',
+            text: 'Keep your hips up.',
             severity: 'warning',
-            voiceText: 'Lower your hips into a straight line',
+            voiceText: 'Keep your hips up',
             flaggedJointIndices: [hIdx],
           };
         } else if (!isGoodHold) {
@@ -1144,12 +1433,12 @@ export class ExercisePostureEngine {
           feedback = {
             text: 'Keep your back straight.',
             severity: 'warning',
-            voiceText: 'Brace your core and keep your back straight',
+            voiceText: 'Keep your back straight',
             flaggedJointIndices: [hIdx, sIdx],
           };
         }
 
-        const breathCycle = ((nowMs % 4000) / 4000);
+        const breathCycle = (nowMs % 4000) / 4000;
         return {
           frameScore: score,
           syncCycleProgress: breathCycle,
@@ -1164,6 +1453,169 @@ export class ExercisePostureEngine {
           ],
           feedback,
           repJustCompleted: false,
+          inStartPosition: true,
+        };
+      }
+
+      case 'plank_dynamic': {
+        const sub = this.plankSubType === 'plank_up_down' ? 'plank_up_down' : 'shoulder_tap_plank';
+        const plankCheck = this.analyzePlankAlignment(lm, side, sub);
+
+        if (!plankCheck.inPlankPose) {
+          this.phase = 'ready';
+          this.dynamicPlankActiveSide = null;
+          this.dynamicPlankSawBadAlignment = false;
+          return {
+            frameScore: plankCheck.frameScore,
+            syncCycleProgress: 0.05,
+            measuredAngles: plankCheck.measuredAngles,
+            feedback: plankCheck.feedback,
+            repJustCompleted: false,
+            inStartPosition: false,
+          };
+        }
+
+        // Accumulate active dynamic plank hold duration while holding plank pose
+        this.holdSeconds += dtSec;
+        if (plankCheck.alignDeg < 146) {
+          this.dynamicPlankSawBadAlignment = true;
+        }
+
+        let repJustCompleted = false;
+        let syncCycleProgress = 0.05;
+        const torsoLen = Math.max(0.08, dist2D(shoulder, hip));
+
+        if (sub === 'shoulder_tap_plank') {
+          const floorWristY = Math.max(lm[LM.WRIST_L].y, lm[LM.WRIST_R].y);
+          const liftL = (floorWristY - lm[LM.WRIST_L].y) / torsoLen;
+          const liftR = (floorWristY - lm[LM.WRIST_R].y) / torsoLen;
+          const distLToOppSh = dist2D(lm[LM.WRIST_L], lm[LM.SHOULDER_R]) / torsoLen;
+          const distRToOppSh = dist2D(lm[LM.WRIST_R], lm[LM.SHOULDER_L]) / torsoLen;
+          const maxLift = Math.max(liftL, liftR);
+
+          if (this.phase === 'ready' && maxLift > 0.22 && plankCheck.alignDeg >= 150) {
+            this.phase = 'concentric';
+            this.phaseEnteredAt = nowMs;
+            this.repStartedAt = nowMs;
+            this.dynamicPlankActiveSide = liftL >= liftR ? 'L' : 'R';
+            this.dynamicPlankSawBadAlignment = false;
+            this.peakAngleReached = maxLift;
+          }
+          if (this.phase === 'concentric') {
+            const activeLift = this.dynamicPlankActiveSide === 'L' ? liftL : liftR;
+            const oppShoulderDist =
+              this.dynamicPlankActiveSide === 'L' ? distLToOppSh : distRToOppSh;
+            this.peakAngleReached = Math.max(this.peakAngleReached, activeLift);
+
+            if (plankCheck.alignDeg < 146) {
+              // Ignore collapsed/bad-form attempt
+              this.phase = 'ready';
+              this.dynamicPlankActiveSide = null;
+            } else if (oppShoulderDist < 0.56 || activeLift >= 0.42) {
+              this.phase = 'peak';
+              this.phaseEnteredAt = nowMs;
+            } else if (activeLift < 0.14 && nowMs - this.phaseEnteredAt > 240) {
+              // Incomplete partial hand lift — ignore rep
+              this.phase = 'ready';
+              this.dynamicPlankActiveSide = null;
+            }
+          } else if (this.phase === 'peak') {
+            const activeLift = this.dynamicPlankActiveSide === 'L' ? liftL : liftR;
+            this.peakAngleReached = Math.max(this.peakAngleReached, activeLift);
+            if (activeLift < 0.26) {
+              this.phase = 'eccentric';
+              this.phaseEnteredAt = nowMs;
+            }
+          }
+          if (this.phase === 'eccentric') {
+            const activeLift = this.dynamicPlankActiveSide === 'L' ? liftL : liftR;
+            const bothGrounded =
+              Math.abs(lm[LM.WRIST_L].y - lm[LM.WRIST_R].y) / torsoLen < 0.18 && activeLift < 0.15;
+            if (bothGrounded) {
+              if (!this.dynamicPlankSawBadAlignment && plankCheck.alignDeg >= 148) {
+                const romPct = clamp(this.peakAngleReached * 185, 60, 100);
+                repJustCompleted = this.recordRep(nowMs, romPct);
+              } else {
+                this.phase = 'ready';
+              }
+              this.dynamicPlankActiveSide = null;
+              this.dynamicPlankSawBadAlignment = false;
+            }
+          }
+
+          syncCycleProgress =
+            this.phase === 'eccentric'
+              ? 1 - clamp(maxLift / 0.5, 0, 1) * 0.55
+              : clamp(maxLift / 0.5, 0, 1) * 0.55;
+        } else {
+          // plank_up_down: starts in forearm plank (elbowDeg <= 122), presses to high plank (>= 150), returns to <= 120
+          const visArmL =
+            (lm[LM.SHOULDER_L].visibility ?? 0) +
+            (lm[LM.ELBOW_L].visibility ?? 0) +
+            (lm[LM.WRIST_L].visibility ?? 0);
+          const visArmR =
+            (lm[LM.SHOULDER_R].visibility ?? 0) +
+            (lm[LM.ELBOW_R].visibility ?? 0) +
+            (lm[LM.WRIST_R].visibility ?? 0);
+          const elbowL = Math.round(angleDeg(lm[LM.SHOULDER_L], lm[LM.ELBOW_L], lm[LM.WRIST_L]));
+          const elbowR = Math.round(angleDeg(lm[LM.SHOULDER_R], lm[LM.ELBOW_R], lm[LM.WRIST_R]));
+          const activeElbow =
+            Math.abs(visArmL - visArmR) > 0.65
+              ? visArmL >= visArmR
+                ? elbowL
+                : elbowR
+              : Math.round((elbowL + elbowR) * 0.5);
+
+          if (this.phase === 'ready' && activeElbow > 128 && plankCheck.alignDeg >= 148) {
+            this.phase = 'concentric';
+            this.phaseEnteredAt = nowMs;
+            this.repStartedAt = nowMs;
+            this.peakAngleReached = activeElbow;
+            this.dynamicPlankSawBadAlignment = false;
+          }
+          if (this.phase === 'concentric') {
+            this.peakAngleReached = Math.max(this.peakAngleReached, activeElbow);
+            if (plankCheck.alignDeg < 144) {
+              this.phase = 'ready';
+            } else if (activeElbow >= 150) {
+              this.phase = 'peak';
+              this.phaseEnteredAt = nowMs;
+            } else if (activeElbow < 114 && nowMs - this.phaseEnteredAt > 280) {
+              // Incomplete lift without reaching high plank — ignore rep
+              this.phase = 'ready';
+            }
+          } else if (this.phase === 'peak') {
+            this.peakAngleReached = Math.max(this.peakAngleReached, activeElbow);
+            if (activeElbow < 138) {
+              this.phase = 'eccentric';
+              this.phaseEnteredAt = nowMs;
+            }
+          }
+          if (this.phase === 'eccentric') {
+            if (activeElbow <= 118) {
+              if (!this.dynamicPlankSawBadAlignment && plankCheck.alignDeg >= 148) {
+                const romPct = clamp(((this.peakAngleReached - 105) / 60) * 100, 60, 100);
+                repJustCompleted = this.recordRep(nowMs, romPct);
+              } else {
+                this.phase = 'ready';
+              }
+              this.dynamicPlankSawBadAlignment = false;
+            }
+          }
+
+          syncCycleProgress =
+            this.phase === 'eccentric'
+              ? 1 - clamp((activeElbow - 95) / 72, 0, 1) * 0.55
+              : clamp((activeElbow - 95) / 72, 0, 1) * 0.55;
+        }
+
+        return {
+          frameScore: plankCheck.frameScore,
+          syncCycleProgress,
+          measuredAngles: plankCheck.measuredAngles,
+          feedback: plankCheck.feedback,
+          repJustCompleted,
+          inStartPosition: plankCheck.inPlankPose,
         };
       }
 
@@ -1232,7 +1684,7 @@ export class ExercisePostureEngine {
                 flaggedJointIndices: [LM.NOSE],
               }
             : {
-                text: 'Excellent posture.',
+                text: 'Correct posture.',
                 severity: 'good',
                 flaggedJointIndices: [],
               };
@@ -1284,7 +1736,7 @@ export class ExercisePostureEngine {
 
         let score = 95;
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Correct posture.',
           severity: 'good',
           flaggedJointIndices: [],
         };
@@ -1292,9 +1744,9 @@ export class ExercisePostureEngine {
         if (upperArmSwing > 36 && !this.exercise.id.includes('overhead')) {
           score -= 18;
           feedback = {
-            text: 'Control your movement.',
+            text: 'Keep your elbows aligned.',
             severity: 'warning',
-            voiceText: 'Keep your upper arms fixed in place',
+            voiceText: 'Keep your elbows aligned and upper arms fixed in place',
             flaggedJointIndices: [eIdx, sIdx],
           };
         } else if (this.phase === 'concentric' && elbowDeg < 145 && nowMs - this.phaseEnteredAt > 900) {
@@ -1371,13 +1823,13 @@ export class ExercisePostureEngine {
           feedback:
             kneeDeg < 155
               ? {
-                  text: 'Control your movement.',
+                  text: 'Maintain your balance.',
                   severity: 'caution',
-                  voiceText: 'Keep your knees steady while pressing through your toes',
+                  voiceText: 'Maintain your balance and keep your knees steady',
                   flaggedJointIndices: [kIdx],
                 }
               : {
-                  text: 'Excellent posture.',
+                  text: 'Correct posture.',
                   severity: 'good',
                   flaggedJointIndices: [],
                 },
@@ -1433,11 +1885,11 @@ export class ExercisePostureEngine {
             },
           ],
           feedback: good
-            ? { text: 'Excellent posture.', severity: 'good', flaggedJointIndices: [] }
+            ? { text: 'Correct posture.', severity: 'good', flaggedJointIndices: [] }
             : {
-                text: 'Keep your back straight.',
+                text: 'Maintain your balance.',
                 severity: 'caution',
-                voiceText: 'Stay tall and control your landing',
+                voiceText: 'Maintain your balance and control your landing',
                 flaggedJointIndices: [sIdx, hIdx],
               },
           repJustCompleted,
@@ -1513,7 +1965,7 @@ export class ExercisePostureEngine {
         const torsoLean = Math.round(angleFromVerticalDeg(shoulder, hip));
         let score = 95;
         let feedback: LiveFeedbackMessage = {
-          text: 'Excellent posture.',
+          text: 'Correct posture.',
           severity: 'good',
           flaggedJointIndices: [],
         };

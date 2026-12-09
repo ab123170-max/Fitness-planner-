@@ -353,13 +353,22 @@ export const LiveTrainingScreen: React.FC<LiveTrainingScreenProps> = ({
 
     // Also update specialized calisthenics trackers if relevant
     const goodForm = avgScore === null ? true : avgScore >= 75;
-    if (exercise.id === 'cal-planks' && totalHoldSeconds > 0) {
+    if (biomechanics.plankSubType && (totalHoldSeconds > 0 || totalReps > 0)) {
+      const isDyn = biomechanics.archetype === 'plank_dynamic';
       await logPlankSession({
         date: nowIso,
+        variationId: biomechanics.plankSubType,
+        variationName: exercise.name,
+        mode: isDyn ? 'dynamic' : 'static',
         targetSeconds: targetHoldSeconds,
         heldSeconds: totalHoldSeconds,
-        completedTarget: totalHoldSeconds >= targetHoldSeconds,
+        completedTarget: isDyn ? totalReps >= targetReps : totalHoldSeconds >= targetHoldSeconds,
         goodForm,
+        completedReps: isDyn ? totalReps : undefined,
+        targetReps: isDyn ? targetReps : undefined,
+        postureAccuracyPct: avgScore,
+        caloriesBurned,
+        trackingSource: 'camera',
       });
     } else if (exercise.id === 'cal-pushups' && totalReps > 0) {
       await logPushUpSession({

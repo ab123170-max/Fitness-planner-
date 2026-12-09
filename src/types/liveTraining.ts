@@ -1,3 +1,5 @@
+import { PlankVariationId } from './fitness';
+
 export type TrackingArchetype =
   | 'squat'
   | 'lunge'
@@ -5,6 +7,7 @@ export type TrackingArchetype =
   | 'biceps_curl'
   | 'shoulder_press'
   | 'plank'
+  | 'plank_dynamic'
   | 'situp_core'
   | 'hinge_row'
   | 'triceps_ext'
@@ -74,6 +77,8 @@ export interface PostureEvaluationState {
   /** Landmark indices currently highlighted green or amber/red */
   flaggedJoints: number[];
   repJustCompleted: boolean;
+  inStartPosition?: boolean;
+  plankSubType?: PlankVariationId;
 }
 
 export interface LiveTrainingResultSummary {
