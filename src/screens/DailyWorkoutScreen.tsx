@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -17,8 +17,10 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { ExerciseAnimator } from '../components/ExerciseAnimator';
+import { InlineRestTimer } from '../components/InlineRestTimer';
 import { useFitness } from '../context/FitnessContext';
 import { getExerciseById } from '../data/exercises';
+import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { DAYS_OF_WEEK } from '../data/programs';
 import { getTodayDayOfWeek } from '../db/database';
 import { DayOfWeek } from '../types/fitness';
@@ -104,6 +106,12 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
   }, [schedule, exerciseRecords, machineLogs, profile, sleepRecoveryLogs, weightKg]);
+
+  const firstInstanceId = items[0]?.scheduled.instanceId || null;
+
+  useEffect(() => {
+    setExpandedAnimId(firstInstanceId);
+  }, [selectedDay, firstInstanceId]);
 
   const recoverySummary = useMemo(
     () => analyzeMuscleRecovery(completedWorkouts, sleepRecoveryLogs),
@@ -507,8 +515,12 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
                 </div>
 
                 {animOpen && (
-                  <div className="pt-1">
+                  <div className="pt-1 space-y-3">
                     <ExerciseAnimator exercise={exercise} workoutCompact />
+                    <InlineRestTimer
+                      defaultSeconds={scheduled.restSeconds || exercise.defaultRestSeconds || 60}
+                      compact
+                    />
                   </div>
                 )}
 
@@ -516,11 +528,16 @@ export const DailyWorkoutScreen: React.FC<{ dayOfWeek?: DayOfWeek }> = ({ dayOfW
                   <div className="grid sm:grid-cols-2 gap-3 pt-1 text-xs">
                     <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3.5 space-y-1.5">
                       <p className="font-semibold text-[#101828] dark:text-white">
-                        Posture & Form Instructions
+                        Correct Posture & Step-by-Step Instructions
                       </p>
                       <p className="text-slate-600 dark:text-slate-300">
-                        <span className="font-semibold">Start:</span> {exercise.startingPosition}
+                        <span className="font-semibold">Starting Position:</span> {exercise.startingPosition}
                       </p>
+                      {getExerciseAnimation(exercise.id)?.alignmentCue && (
+                        <p className="text-[#1769FF] font-medium">
+                          Posture Cue: {getExerciseAnimation(exercise.id)?.alignmentCue}
+                        </p>
+                      )}
                       <ol className="list-decimal pl-4 space-y-1 text-slate-600 dark:text-slate-300">
                         {exercise.instructions.map((s, i) => (
                           <li key={i}>{s}</li>

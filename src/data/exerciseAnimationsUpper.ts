@@ -1686,8 +1686,8 @@ export const EXERCISE_ANIMATIONS_UPPER: Record<string, ExerciseAnimationSpec> = 
     viewAngle: 'front',
     propType: 'dumbbells',
     startPose: buildFrontPose({
-      cx: 140, hipY: 100, torsoLen: 44, shoulderSpread: 17,
-      upperArmLDeg: 96, forearmLDeg: 92, upperArmRDeg: 84, forearmRDeg: 88,
+      cx: 140, hipY: 100, torsoLen: 39, shoulderSpread: 19,
+      upperArmLDeg: 98, forearmLDeg: 92, upperArmRDeg: 82, forearmRDeg: 88,
       thighLDeg: 94, shinLDeg: 90, thighRDeg: 86, shinRDeg: 90,
     }),
     initPose: buildFrontPose({
@@ -1696,8 +1696,8 @@ export const EXERCISE_ANIMATIONS_UPPER: Record<string, ExerciseAnimationSpec> = 
       thighLDeg: 94, shinLDeg: 90, thighRDeg: 86, shinRDeg: 90,
     }),
     peakPose: buildFrontPose({
-      cx: 140, hipY: 100, torsoLen: 50, shoulderSpread: 16,
-      upperArmLDeg: 95, forearmLDeg: 92, upperArmRDeg: 85, forearmRDeg: 88,
+      cx: 140, hipY: 100, torsoLen: 55, shoulderSpread: 14,
+      upperArmLDeg: 94, forearmLDeg: 92, upperArmRDeg: 86, forearmRDeg: 88,
       thighLDeg: 94, shinLDeg: 90, thighRDeg: 86, shinRDeg: 90,
     }),
     incorrectPose: buildFrontPose({

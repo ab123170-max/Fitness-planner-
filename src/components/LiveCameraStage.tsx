@@ -157,8 +157,8 @@ export const LiveCameraStage: React.FC<LiveCameraStageProps> = ({
       ref={containerRef}
       className={`relative w-full overflow-hidden rounded-3xl bg-slate-950 border border-slate-200 dark:border-slate-800 ${
         fullScreen
-          ? 'h-[62vh] min-h-[380px] lg:h-[70vh]'
-          : 'h-[320px] sm:h-[380px] lg:h-[440px]'
+          ? 'h-[56vh] min-h-[320px] lg:h-[64vh]'
+          : 'h-[260px] sm:h-[300px] lg:h-[340px]'
       }`}
     >
       <video

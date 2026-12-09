@@ -18,9 +18,10 @@ import {
 import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { ExerciseMuscleSpotlight } from '../components/ExerciseMuscleSpotlight';
 import { ExercisePostureSequence } from '../components/ExercisePostureSequence';
-import { MachineDiagram } from '../components/MachineDiagram';
+import { InlineRestTimer } from '../components/InlineRestTimer';
 import { useFitness } from '../context/FitnessContext';
 import { getExerciseById } from '../data/exercises';
+import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { getMachineByExerciseId, getMachineById } from '../data/gymMachines';
 import { DAYS_OF_WEEK } from '../data/programs';
 import { AppScreen, DayOfWeek, ScheduledExercise } from '../types/fitness';
@@ -251,14 +252,12 @@ export const MachineDetailScreen: React.FC<{
         </div>
       )}
 
-      {/* Animated Machine Movement Demonstration */}
-      {linkedExercise ? (
+      {/* Real Human Machine Demonstration */}
+      {linkedExercise && (
         <ExerciseAnimator
           exercise={linkedExercise}
           machineSetupBanner={`${machine.setupGuide.seatHeight} ${machine.setupGuide.handlePosition}`}
         />
-      ) : (
-        <MachineDiagram variant={machine.diagramVariant} machineName={machine.machineName} />
       )}
 
       {/* Quick Key Specs (Sets/Reps, Rest, Beginner Weight) */}
@@ -294,6 +293,9 @@ export const MachineDetailScreen: React.FC<{
           </div>
         </div>
       </div>
+
+      {/* Interactive Rest Timer */}
+      <InlineRestTimer defaultSeconds={machine.restSeconds} />
 
       {/* Target Muscle & Secondary Muscles */}
       <div className="grid sm:grid-cols-2 gap-3">
@@ -393,11 +395,16 @@ export const MachineDetailScreen: React.FC<{
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
           <div>
             <h2 className="font-semibold text-base text-[#101828] dark:text-white">
-              Correct Starting Position
+              Correct Posture & Starting Position
             </h2>
             <p className="mt-1 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               {machine.startingPosition}
             </p>
+            {linkedExercise && getExerciseAnimation(linkedExercise.id)?.alignmentCue && (
+              <p className="mt-1.5 text-xs font-medium text-[#1769FF]">
+                Posture Alignment: {getExerciseAnimation(linkedExercise.id)?.alignmentCue}
+              </p>
+            )}
           </div>
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
             <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">

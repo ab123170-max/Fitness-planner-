@@ -197,15 +197,15 @@ export const EXERCISE_ANIMATIONS_CORE_MISC: Record<string, ExerciseAnimationSpec
     viewAngle: 'side',
     propType: 'floor_mat',
     startPose: buildHorizontalPose({
-      shoulderX: 188, shoulderY: 116, hipX: 126, hipY: 122, kneeX: 90, kneeY: 134, ankleX: 54, ankleY: 146,
+      shoulderX: 188, shoulderY: 122, hipX: 126, hipY: 138, kneeX: 90, kneeY: 146, ankleX: 54, ankleY: 146,
       elbowX: 188, elbowY: 144, wristX: 206, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 5,
     }),
     initPose: buildHorizontalPose({
-      shoulderX: 188, shoulderY: 115, hipX: 126, hipY: 121, kneeX: 90, kneeY: 133, ankleX: 54, ankleY: 146,
+      shoulderX: 188, shoulderY: 116, hipX: 126, hipY: 124, kneeX: 90, kneeY: 134, ankleX: 54, ankleY: 146,
       elbowX: 188, elbowY: 144, wristX: 206, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 5,
     }),
     peakPose: buildHorizontalPose({
-      shoulderX: 188, shoulderY: 114, hipX: 126, hipY: 120, kneeX: 90, kneeY: 132, ankleX: 54, ankleY: 146,
+      shoulderX: 188, shoulderY: 112, hipX: 126, hipY: 118, kneeX: 90, kneeY: 131, ankleX: 54, ankleY: 146,
       elbowX: 188, elbowY: 144, wristX: 206, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 5,
     }),
     incorrectPose: buildHorizontalPose({
@@ -743,17 +743,17 @@ export const EXERCISE_ANIMATIONS_CORE_MISC: Record<string, ExerciseAnimationSpec
     startPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -90, torsoLen: 44,
       thighLDeg: 90, shinLDeg: 90, thighRDeg: 92, shinRDeg: 90,
-      upperArmLDeg: 34, forearmLDeg: -78, upperArmRDeg: 88, forearmRDeg: 88, headTiltDeg: -90,
+      upperArmLDeg: 82, forearmLDeg: 30, upperArmRDeg: 88, forearmRDeg: 88, headTiltDeg: -90,
     }),
     initPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -90, torsoLen: 44,
       thighLDeg: 90, shinLDeg: 90, thighRDeg: 92, shinRDeg: 90,
-      upperArmLDeg: 30, forearmLDeg: -82, upperArmRDeg: 88, forearmRDeg: 88, headTiltDeg: -84,
+      upperArmLDeg: 44, forearmLDeg: -64, upperArmRDeg: 88, forearmRDeg: 88, headTiltDeg: -84,
     }),
     peakPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -90, torsoLen: 44,
       thighLDeg: 90, shinLDeg: 90, thighRDeg: 92, shinRDeg: 90,
-      upperArmLDeg: 28, forearmLDeg: -82, upperArmRDeg: 88, forearmRDeg: 88, headTiltDeg: -82,
+      upperArmLDeg: 28, forearmLDeg: -84, upperArmRDeg: 88, forearmRDeg: 88, headTiltDeg: -78,
     }),
     incorrectPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -74, torsoLen: 44,
@@ -782,17 +782,17 @@ export const EXERCISE_ANIMATIONS_CORE_MISC: Record<string, ExerciseAnimationSpec
     startPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -90, torsoLen: 44,
       thighLDeg: 90, shinLDeg: 90, thighRDeg: 92, shinRDeg: 90,
-      upperArmLDeg: -120, forearmLDeg: -172, upperArmRDeg: -120, forearmRDeg: -172, headTiltDeg: -90,
+      upperArmLDeg: 92, forearmLDeg: 84, upperArmRDeg: 92, forearmRDeg: 84, headTiltDeg: -90,
     }),
     initPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -90, torsoLen: 44,
       thighLDeg: 90, shinLDeg: 90, thighRDeg: 92, shinRDeg: 90,
-      upperArmLDeg: -120, forearmLDeg: -172, upperArmRDeg: -120, forearmRDeg: -172, headTiltDeg: -94,
+      upperArmLDeg: -45, forearmLDeg: -128, upperArmRDeg: -45, forearmRDeg: -128, headTiltDeg: -94,
     }),
     peakPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -90, torsoLen: 44,
       thighLDeg: 90, shinLDeg: 90, thighRDeg: 92, shinRDeg: 90,
-      upperArmLDeg: -120, forearmLDeg: -172, upperArmRDeg: -120, forearmRDeg: -172, headTiltDeg: -96,
+      upperArmLDeg: -120, forearmLDeg: -172, upperArmRDeg: -120, forearmRDeg: -172, headTiltDeg: -98,
     }),
     incorrectPose: buildSidePose({
       hipX: 132, hipY: 102, torsoDeg: -102, torsoLen: 44,
@@ -820,18 +820,18 @@ export const EXERCISE_ANIMATIONS_CORE_MISC: Record<string, ExerciseAnimationSpec
     propType: 'none',
     startPose: buildFrontPose({
       cx: 140, hipY: 100, torsoLen: 44, shoulderSpread: 17,
-      upperArmLDeg: 150, forearmLDeg: -28, upperArmRDeg: 82, forearmRDeg: 88,
+      upperArmLDeg: 100, forearmLDeg: 88, upperArmRDeg: 82, forearmRDeg: 88,
       thighLDeg: 94, shinLDeg: 90, thighRDeg: 86, shinRDeg: 90,
     }),
     initPose: buildFrontPose({
       cx: 140, hipY: 100, torsoLen: 44, shoulderSpread: 17,
-      upperArmLDeg: 150, forearmLDeg: -28, upperArmRDeg: 82, forearmRDeg: 88,
+      upperArmLDeg: 136, forearmLDeg: 8, upperArmRDeg: 82, forearmRDeg: 88,
       thighLDeg: 94, shinLDeg: 90, thighRDeg: 86, shinRDeg: 90, headShiftX: -2,
     }),
     peakPose: buildFrontPose({
       cx: 140, hipY: 100, torsoLen: 44, shoulderSpread: 17,
-      upperArmLDeg: 150, forearmLDeg: -28, upperArmRDeg: 82, forearmRDeg: 88,
-      thighLDeg: 94, shinLDeg: 90, thighRDeg: 86, shinRDeg: 90, headShiftX: -3,
+      upperArmLDeg: 152, forearmLDeg: -32, upperArmRDeg: 82, forearmRDeg: 88,
+      thighLDeg: 94, shinLDeg: 90, thighRDeg: 86, shinRDeg: 90, headShiftX: -5,
     }),
     incorrectPose: buildFrontPose({
       cx: 140, hipY: 100, torsoLen: 44, torsoLeanDeg: -72, shoulderSpread: 17,
@@ -858,16 +858,16 @@ export const EXERCISE_ANIMATIONS_CORE_MISC: Record<string, ExerciseAnimationSpec
     viewAngle: 'side',
     propType: 'floor_mat',
     startPose: buildHorizontalPose({
-      shoulderX: 168, shoulderY: 146, hipX: 118, hipY: 148, kneeX: 86, kneeY: 118, ankleX: 70, ankleY: 150,
-      elbowX: 148, elbowY: 150, wristX: 128, wristY: 152, headOffsetX: 14, headOffsetY: -6,
+      shoulderX: 168, shoulderY: 147, hipX: 118, hipY: 148, kneeX: 86, kneeY: 118, ankleX: 70, ankleY: 150,
+      elbowX: 148, elbowY: 150, wristX: 128, wristY: 152, headOffsetX: 16, headOffsetY: -11,
     }),
     initPose: buildHorizontalPose({
-      shoulderX: 168, shoulderY: 146, hipX: 118, hipY: 148, kneeX: 86, kneeY: 118, ankleX: 70, ankleY: 150,
+      shoulderX: 168, shoulderY: 145, hipX: 118, hipY: 148, kneeX: 86, kneeY: 118, ankleX: 70, ankleY: 150,
       elbowX: 148, elbowY: 150, wristX: 128, wristY: 152, headOffsetX: 11, headOffsetY: -3,
     }),
     peakPose: buildHorizontalPose({
-      shoulderX: 168, shoulderY: 146, hipX: 118, hipY: 148, kneeX: 86, kneeY: 118, ankleX: 70, ankleY: 150,
-      elbowX: 148, elbowY: 150, wristX: 128, wristY: 152, headOffsetX: 10, headOffsetY: -1,
+      shoulderX: 168, shoulderY: 143, hipX: 118, hipY: 148, kneeX: 86, kneeY: 118, ankleX: 70, ankleY: 150,
+      elbowX: 148, elbowY: 150, wristX: 128, wristY: 152, headOffsetX: 7, headOffsetY: 4,
     }),
     incorrectPose: buildHorizontalPose({
       shoulderX: 168, shoulderY: 146, hipX: 118, hipY: 148, kneeX: 86, kneeY: 118, ankleX: 70, ankleY: 150,
@@ -1707,12 +1707,12 @@ export const EXERCISE_ANIMATIONS_CORE_MISC: Record<string, ExerciseAnimationSpec
       elbowX: 170, elbowY: 130, wristX: 170, wristY: 148, headOffsetX: 12, headOffsetY: -2,
     }),
     initPose: buildHorizontalPose({
-      shoulderX: 168, shoulderY: 106, hipX: 116, hipY: 108, kneeX: 114, kneeY: 148, ankleX: 84, ankleY: 148,
-      elbowX: 168, elbowY: 128, wristX: 168, wristY: 148, headOffsetX: 10, headOffsetY: 6,
+      shoulderX: 168, shoulderY: 102, hipX: 116, hipY: 104, kneeX: 114, kneeY: 148, ankleX: 84, ankleY: 148,
+      elbowX: 168, elbowY: 126, wristX: 168, wristY: 148, headOffsetX: 8, headOffsetY: 9,
     }),
     peakPose: buildHorizontalPose({
-      shoulderX: 168, shoulderY: 116, hipX: 116, hipY: 118, kneeX: 114, kneeY: 148, ankleX: 84, ankleY: 148,
-      elbowX: 168, elbowY: 132, wristX: 168, wristY: 148, headOffsetX: 12, headOffsetY: -8,
+      shoulderX: 168, shoulderY: 120, hipX: 116, hipY: 124, kneeX: 114, kneeY: 148, ankleX: 84, ankleY: 148,
+      elbowX: 168, elbowY: 134, wristX: 168, wristY: 148, headOffsetX: 13, headOffsetY: -11,
     }),
     incorrectPose: buildHorizontalPose({
       shoulderX: 168, shoulderY: 102, hipX: 116, hipY: 138, kneeX: 114, kneeY: 148, ankleX: 84, ankleY: 148,

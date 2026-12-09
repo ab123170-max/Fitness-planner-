@@ -95,6 +95,48 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /^https:\/\/raw\.githubusercontent\.com\/yuhonas\/free-exercise-db\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fitbro-exercise-media-v1',
+                expiration: {
+                  maxEntries: 500,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fitbro-exercise-media-v1',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/wger\.de\/media\/exercise-video\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fitbro-exercise-media-v1',
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         devOptions: {

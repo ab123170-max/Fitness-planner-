@@ -19,7 +19,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { MachineDiagram } from '../components/MachineDiagram';
+import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { useFitness } from '../context/FitnessContext';
 import { getExerciseById } from '../data/exercises';
 import {
@@ -389,6 +389,7 @@ export const GymMachinesHubScreen: React.FC<{
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredMachines.map((m) => {
               const inGym = availableSet.has(m.machineId);
+              const linkedEx = getExerciseById(m.exerciseId);
               return (
                 <button
                   key={m.machineId}
@@ -406,7 +407,13 @@ export const GymMachinesHubScreen: React.FC<{
                   }
                   className="text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3.5 hover:border-[#1769FF] transition"
                 >
-                  <MachineDiagram variant={m.diagramVariant} machineName={m.machineName} compact />
+                  {linkedEx ? (
+                    <ExerciseAnimator exercise={linkedEx} cardPreview />
+                  ) : (
+                    <div className="w-24 h-20 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center text-slate-400">
+                      <Dumbbell className="w-5 h-5" />
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="text-[11px] font-medium text-[#1769FF] truncate">
                       {m.machineCategory} · {inGym ? 'In My Gym' : 'Unavailable'}

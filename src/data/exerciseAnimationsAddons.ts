@@ -204,12 +204,12 @@ export const EXERCISE_ANIMATIONS_ADDONS: Record<string, ExerciseAnimationSpec> =
     viewAngle: 'side',
     propType: 'wall_frame',
     startPose: buildHorizontalPose({
-      shoulderX: 158, shoulderY: 116, hipX: 156, hipY: 74, kneeX: 158, kneeY: 46, ankleX: 160, ankleY: 20,
-      elbowX: 158, elbowY: 136, wristX: 158, wristY: 156, headOffsetX: -4, headOffsetY: 12,
+      shoulderX: 158, shoulderY: 116, hipX: 128, hipY: 96, kneeX: 106, kneeY: 122, ankleX: 90, ankleY: 152,
+      elbowX: 158, elbowY: 136, wristX: 158, wristY: 156, headOffsetX: 6, headOffsetY: 10,
     }),
     initPose: buildHorizontalPose({
-      shoulderX: 158, shoulderY: 114, hipX: 158, hipY: 72, kneeX: 158, kneeY: 44, ankleX: 158, ankleY: 18,
-      elbowX: 158, elbowY: 134, wristX: 158, wristY: 156, headOffsetX: 0, headOffsetY: 12,
+      shoulderX: 158, shoulderY: 114, hipX: 152, hipY: 74, kneeX: 144, kneeY: 50, ankleX: 132, ankleY: 32,
+      elbowX: 158, elbowY: 134, wristX: 158, wristY: 156, headOffsetX: 2, headOffsetY: 12,
     }),
     peakPose: buildHorizontalPose({
       shoulderX: 158, shoulderY: 112, hipX: 158, hipY: 70, kneeX: 158, kneeY: 42, ankleX: 158, ankleY: 16,
@@ -594,12 +594,12 @@ export const EXERCISE_ANIMATIONS_ADDONS: Record<string, ExerciseAnimationSpec> =
     viewAngle: 'side',
     propType: 'floor_mat',
     startPose: buildHorizontalPose({
-      shoulderX: 186, shoulderY: 96, hipX: 126, hipY: 112, kneeX: 90, kneeY: 128, ankleX: 54, ankleY: 146,
-      elbowX: 188, elbowY: 120, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+      shoulderX: 184, shoulderY: 104, hipX: 126, hipY: 126, kneeX: 90, kneeY: 144, ankleX: 54, ankleY: 146,
+      elbowX: 186, elbowY: 124, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
     }),
     initPose: buildHorizontalPose({
-      shoulderX: 186, shoulderY: 95, hipX: 126, hipY: 111, kneeX: 90, kneeY: 128, ankleX: 54, ankleY: 146,
-      elbowX: 188, elbowY: 120, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
+      shoulderX: 186, shoulderY: 98, hipX: 126, hipY: 116, kneeX: 90, kneeY: 132, ankleX: 54, ankleY: 146,
+      elbowX: 188, elbowY: 121, wristX: 190, wristY: 146, headOffsetX: 14, headOffsetY: -2, footDirX: 5,
     }),
     peakPose: buildHorizontalPose({
       shoulderX: 186, shoulderY: 94, hipX: 126, hipY: 110, kneeX: 90, kneeY: 128, ankleX: 54, ankleY: 146,
@@ -630,15 +630,15 @@ export const EXERCISE_ANIMATIONS_ADDONS: Record<string, ExerciseAnimationSpec> =
     viewAngle: 'side',
     propType: 'floor_mat',
     startPose: buildHorizontalPose({
-      shoulderX: 74, shoulderY: 108, hipX: 124, hipY: 122, kneeX: 158, kneeY: 134, ankleX: 192, ankleY: 146,
-      elbowX: 68, elbowY: 126, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
+      shoulderX: 74, shoulderY: 114, hipX: 124, hipY: 144, kneeX: 158, kneeY: 142, ankleX: 192, ankleY: 146,
+      elbowX: 68, elbowY: 130, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
     }),
     initPose: buildHorizontalPose({
-      shoulderX: 74, shoulderY: 106, hipX: 124, hipY: 118, kneeX: 158, kneeY: 132, ankleX: 192, ankleY: 146,
-      elbowX: 68, elbowY: 126, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
+      shoulderX: 74, shoulderY: 108, hipX: 124, hipY: 126, kneeX: 158, kneeY: 136, ankleX: 192, ankleY: 146,
+      elbowX: 68, elbowY: 127, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
     }),
     peakPose: buildHorizontalPose({
-      shoulderX: 74, shoulderY: 105, hipX: 124, hipY: 116, kneeX: 158, kneeY: 131, ankleX: 192, ankleY: 146,
+      shoulderX: 74, shoulderY: 104, hipX: 124, hipY: 116, kneeX: 158, kneeY: 131, ankleX: 192, ankleY: 146,
       elbowX: 68, elbowY: 126, wristX: 64, wristY: 146, headOffsetX: -12, headOffsetY: -3, footDirX: 4,
     }),
     incorrectPose: buildHorizontalPose({
@@ -766,15 +766,15 @@ export const EXERCISE_ANIMATIONS_ADDONS: Record<string, ExerciseAnimationSpec> =
     viewAngle: 'side',
     propType: 'floor_mat',
     startPose: buildHorizontalPose({
-      shoulderX: 186, shoulderY: 118, hipX: 128, hipY: 126, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 138,
+      shoulderX: 186, shoulderY: 122, hipX: 124, hipY: 140, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 140,
       elbowX: 186, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 4,
     }),
     initPose: buildHorizontalPose({
-      shoulderX: 186, shoulderY: 117, hipX: 128, hipY: 125, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 138,
+      shoulderX: 186, shoulderY: 118, hipX: 128, hipY: 128, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 138,
       elbowX: 186, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 4,
     }),
     peakPose: buildHorizontalPose({
-      shoulderX: 186, shoulderY: 116, hipX: 128, hipY: 124, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 138,
+      shoulderX: 186, shoulderY: 115, hipX: 130, hipY: 122, kneeX: 76, kneeY: 146, ankleX: 52, ankleY: 136,
       elbowX: 186, elbowY: 144, wristX: 204, wristY: 146, headOffsetX: 13, headOffsetY: -2, footDirX: 4,
     }),
     incorrectPose: buildHorizontalPose({

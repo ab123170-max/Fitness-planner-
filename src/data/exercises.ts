@@ -2,6 +2,7 @@ import {
   EnvironmentTag,
   EquipmentFilterTag,
   Exercise,
+  ExerciseCategory,
   GoalFilterTag,
   MajorMuscleCategory,
   MuscleId,
@@ -48,6 +49,7 @@ export interface ExerciseFilterCriteria {
   query?: string;
   majorGroup?: MajorMuscleCategory | 'All';
   muscleId?: MuscleId | 'All';
+  category?: ExerciseCategory | 'All';
   environment?: EnvironmentTag | 'All';
   equipment?: EquipmentFilterTag | 'All';
   difficulty?: Exercise['difficulty'] | 'All';
@@ -76,6 +78,10 @@ export function filterExercises(criteria: ExerciseFilterCriteria): Exercise[] {
         ex.muscleIds.includes(criteria.muscleId) ||
         Boolean(ex.secondaryMuscleIds?.includes(criteria.muscleId));
       if (!matchesMuscle) return false;
+    }
+
+    if (criteria.category && criteria.category !== 'All') {
+      if (ex.category !== criteria.category) return false;
     }
 
     if (criteria.environment && criteria.environment !== 'All') {

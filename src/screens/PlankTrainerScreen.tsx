@@ -22,11 +22,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { LiveCameraStage } from '../components/LiveCameraStage';
-import { StickFigureStageSvg } from '../components/StickFigureStageSvg';
 import { useFitness } from '../context/FitnessContext';
-import { sampleExerciseCycle } from '../data/animationRigs';
-import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { getExerciseById } from '../data/exercises';
 import { PlankSession, PlankVariationId } from '../types/fitness';
 import { PostureEvaluationState } from '../types/liveTraining';
@@ -182,10 +180,6 @@ export const PlankTrainerScreen: React.FC = () => {
     () => getExerciseById(selectedVariation.exerciseId),
     [selectedVariation.exerciseId]
   );
-  const animSpec = useMemo(
-    () => (exercise ? getExerciseAnimation(exercise.id) : undefined),
-    [exercise]
-  );
 
   // Target settings
   const [targetSeconds, setTargetSeconds] = useState<number>(45);
@@ -209,8 +203,6 @@ export const PlankTrainerScreen: React.FC = () => {
   const [modelError, setModelError] = useState<string | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [evalState, setEvalState] = useState<PostureEvaluationState | null>(null);
-  const [stickmanMistakePreview, setStickmanMistakePreview] = useState<boolean>(false);
-  const [animProgress, setAnimProgress] = useState<number>(0.08);
 
   const streamRef = useRef<MediaStream | null>(null);
   const wakeLockRef = useRef<Awaited<ReturnType<typeof acquireScreenWakeLock>>>(null);
@@ -274,25 +266,6 @@ export const PlankTrainerScreen: React.FC = () => {
     }, 1000);
     return () => window.clearInterval(id);
   }, [trackerTab, manualRunning]);
-
-  // Animate synchronized stick-figure when idle, in mistake preview, or manual mode
-  useEffect(() => {
-    if (cameraActive && !cameraPaused && evalState?.inStartPosition && !stickmanMistakePreview) {
-      return;
-    }
-    if (!animSpec) return;
-    let raf = 0;
-    let last = performance.now();
-    const cycleMs = animSpec.cycleMs || 2600;
-    const tick = (now: number) => {
-      const dt = now - last;
-      last = now;
-      setAnimProgress((p) => (p + dt / cycleMs) % 1);
-      raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
-  }, [cameraActive, cameraPaused, evalState?.inStartPosition, stickmanMistakePreview, animSpec]);
 
   const startCameraTracker = async (desiredFacing: CameraFacing = facingMode) => {
     setSessionResult(null);
@@ -566,17 +539,6 @@ export const PlankTrainerScreen: React.FC = () => {
       setManualRepsCount(0);
     }
   };
-
-  // Determine synchronized stick-figure frame
-  const activeSyncProgress =
-    cameraActive && !stickmanMistakePreview && evalState?.inStartPosition
-      ? evalState.syncCycleProgress
-      : animProgress;
-  const sampledPose = animSpec ? sampleExerciseCycle(animSpec, activeSyncProgress) : null;
-  const stickPose =
-    stickmanMistakePreview && animSpec
-      ? animSpec.incorrectPose
-      : sampledPose?.pose || animSpec?.startPose;
 
   const maxWeeklyDaySecs = Math.max(
     45,
@@ -873,64 +835,17 @@ export const PlankTrainerScreen: React.FC = () => {
         <div className="space-y-4">
           {!cameraActive ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-              {/* Synchronized Stickman Reference Preview */}
-              {animSpec && stickPose && (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-[#1769FF]">
-                        Reference Form Guide
-                      </p>
-                      <h2 className="font-semibold text-sm text-[#101828] dark:text-white">
-                        {stickmanMistakePreview
-                          ? animSpec.incorrectTitle
-                          : sampledPose?.activePhase.title || animSpec.correctTitle}
-                      </h2>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setStickmanMistakePreview((v) => !v)}
-                      className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold border transition ${
-                        stickmanMistakePreview
-                          ? 'bg-rose-500 text-white border-rose-500'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {stickmanMistakePreview ? 'Show Correct Form' : 'Mistake Preview'}
-                    </button>
-                  </div>
-
-                  <StickFigureStageSvg
-                    spec={animSpec}
-                    pose={stickPose}
-                    majorGroup={exercise?.majorGroup || 'Core & Abs'}
-                    subGroup={exercise?.subGroup || 'Deep Core'}
-                    breathing={sampledPose?.breathing || 'brace'}
-                    breathScale={sampledPose?.breathScale || 1}
-                    effortLevel={sampledPose?.effortLevel || 0.5}
-                    arrows={
-                      stickmanMistakePreview
-                        ? []
-                        : sampledPose?.arrowStage === 'start'
-                        ? animSpec.startArrows
-                        : sampledPose?.arrowStage === 'mid'
-                        ? animSpec.midArrows
-                        : animSpec.endArrows
-                    }
-                    isIncorrect={stickmanMistakePreview}
-                    showBreathing={!stickmanMistakePreview}
-                    showAnchors
-                    showAlignmentLine
-                  />
-
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    <span className="font-semibold text-[#101828] dark:text-white">
-                      {stickmanMistakePreview ? 'Avoid: ' : 'Alignment: '}
-                    </span>
-                    {stickmanMistakePreview ? animSpec.incorrectReason : animSpec.alignmentCue}
-                  </p>
-                </div>
+              {/* Real Human Plank Form Guide */}
+              {exercise && (
+                <ExerciseAnimator
+                  exercise={exercise}
+                  workoutCompact
+                  prescribedMeta={
+                    selectedVariation.mode === 'dynamic'
+                      ? `${targetReps} reps`
+                      : `${targetSeconds}s hold`
+                  }
+                />
               )}
 
               {/* Camera Setup & Auto-Start Launch Panel */}
@@ -1142,7 +1057,7 @@ export const PlankTrainerScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Split Screen: Live Camera Overlay + Synchronized Stickman View */}
+              {/* Split Screen: Live Camera Overlay + Real Human Reference Form */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                 {engine && (
                   <LiveCameraStage
@@ -1159,63 +1074,16 @@ export const PlankTrainerScreen: React.FC = () => {
                   />
                 )}
 
-                {animSpec && stickPose && (
-                  <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-[11px] font-semibold text-[#1769FF]">
-                          Synchronized Reference Form
-                        </p>
-                        <h3 className="font-semibold text-sm text-[#101828] dark:text-white">
-                          {stickmanMistakePreview
-                            ? animSpec.incorrectTitle
-                            : sampledPose?.activePhase.title || selectedVariation.name}
-                        </h3>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setStickmanMistakePreview((v) => !v)}
-                        className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold border transition ${
-                          stickmanMistakePreview
-                            ? 'bg-rose-500 text-white border-rose-500'
-                            : 'border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {stickmanMistakePreview ? 'Correct Form' : 'Mistake View'}
-                      </button>
-                    </div>
-
-                    <StickFigureStageSvg
-                      spec={animSpec}
-                      pose={stickPose}
-                      majorGroup={exercise?.majorGroup || 'Core & Abs'}
-                      subGroup={exercise?.subGroup || 'Deep Core'}
-                      breathing={sampledPose?.breathing || 'brace'}
-                      breathScale={sampledPose?.breathScale || 1}
-                      effortLevel={sampledPose?.effortLevel || 0.6}
-                      arrows={
-                        stickmanMistakePreview
-                          ? []
-                          : sampledPose?.arrowStage === 'start'
-                          ? animSpec.startArrows
-                          : sampledPose?.arrowStage === 'mid'
-                          ? animSpec.midArrows
-                          : animSpec.endArrows
-                      }
-                      isIncorrect={stickmanMistakePreview}
-                      showBreathing={!stickmanMistakePreview}
-                      showAnchors
-                      showAlignmentLine
-                    />
-
-                    <p className="text-xs text-slate-600 dark:text-slate-300">
-                      <span className="font-semibold text-[#101828] dark:text-white">Cue: </span>
-                      {stickmanMistakePreview
-                        ? animSpec.incorrectReason
-                        : animSpec.alignmentCue}
-                    </p>
-                  </div>
+                {exercise && (
+                  <ExerciseAnimator
+                    exercise={exercise}
+                    workoutCompact
+                    prescribedMeta={
+                      selectedVariation.mode === 'dynamic'
+                        ? `${targetReps} reps`
+                        : `${targetSeconds}s hold`
+                    }
+                  />
                 )}
               </div>
 
@@ -1272,57 +1140,16 @@ export const PlankTrainerScreen: React.FC = () => {
       {/* ==================== TAB B: OFFLINE MANUAL TIMER ==================== */}
       {trackerTab === 'manual' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-          {animSpec && stickPose && (
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-[#1769FF]">Animated Technique Guide</p>
-                  <h2 className="font-semibold text-sm text-[#101828] dark:text-white">
-                    {stickmanMistakePreview
-                      ? animSpec.incorrectTitle
-                      : sampledPose?.activePhase.title || selectedVariation.name}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStickmanMistakePreview((v) => !v)}
-                  className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold border transition ${
-                    stickmanMistakePreview
-                      ? 'bg-rose-500 text-white border-rose-500'
-                      : 'border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  {stickmanMistakePreview ? 'Correct Form' : 'Mistake Preview'}
-                </button>
-              </div>
-
-              <StickFigureStageSvg
-                spec={animSpec}
-                pose={stickPose}
-                majorGroup={exercise?.majorGroup || 'Core & Abs'}
-                subGroup={exercise?.subGroup || 'Deep Core'}
-                breathing={sampledPose?.breathing || 'brace'}
-                breathScale={sampledPose?.breathScale || 1}
-                effortLevel={sampledPose?.effortLevel || 0.6}
-                arrows={
-                  stickmanMistakePreview
-                    ? []
-                    : sampledPose?.arrowStage === 'start'
-                    ? animSpec.startArrows
-                    : sampledPose?.arrowStage === 'mid'
-                    ? animSpec.midArrows
-                    : animSpec.endArrows
-                }
-                isIncorrect={stickmanMistakePreview}
-                showBreathing={!stickmanMistakePreview}
-                showAnchors
-                showAlignmentLine
-              />
-
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                {stickmanMistakePreview ? animSpec.incorrectReason : animSpec.alignmentCue}
-              </p>
-            </div>
+          {exercise && (
+            <ExerciseAnimator
+              exercise={exercise}
+              workoutCompact
+              prescribedMeta={
+                selectedVariation.mode === 'dynamic'
+                  ? `${targetReps} reps`
+                  : `${targetSeconds}s hold`
+              }
+            />
           )}
 
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between gap-5">

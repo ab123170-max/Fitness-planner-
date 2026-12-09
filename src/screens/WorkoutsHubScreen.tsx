@@ -30,6 +30,7 @@ import {
 import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { ExerciseMuscleSpotlight } from '../components/ExerciseMuscleSpotlight';
 import { ExercisePostureSequence } from '../components/ExercisePostureSequence';
+import { InlineRestTimer } from '../components/InlineRestTimer';
 import { useFitness } from '../context/FitnessContext';
 import {
   ALL_DIFFICULTIES,
@@ -42,7 +43,7 @@ import {
 } from '../data/exercises';
 import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { getMachineByExerciseId, GYM_MACHINES } from '../data/gymMachines';
-import { getMuscleDefinition, MAJOR_MUSCLE_GROUPS, MUSCLE_TAXONOMY } from '../data/muscleTaxonomy';
+import { getMuscleDefinition, MUSCLE_TAXONOMY } from '../data/muscleTaxonomy';
 import { DAYS_OF_WEEK, WORKOUT_PROGRAMS, buildInitialScheduleFromProgram, scaleProgramForDifficulty } from '../data/programs';
 import { CATEGORY_PROGRAM_TEMPLATES, WORKOUT_CATEGORIES } from '../data/workoutCategories';
 import { getTodayDayOfWeek } from '../db/database';
@@ -52,6 +53,7 @@ import {
   EnvironmentTag,
   EquipmentFilterTag,
   Exercise,
+  ExerciseCategory,
   GoalFilterTag,
   MajorMuscleCategory,
   MuscleId,
@@ -1431,6 +1433,35 @@ export const WorkoutDetailScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
   );
 };
 
+interface LibraryCategoryPreset {
+  id: string;
+  label: string;
+  majorGroup: 'All' | MajorMuscleCategory;
+  muscleId: 'All' | MuscleId;
+  equipment: 'All' | EquipmentFilterTag;
+  category: 'All' | ExerciseCategory;
+}
+
+const LIBRARY_CATEGORY_PRESETS: LibraryCategoryPreset[] = [
+  { id: 'all', label: 'All', majorGroup: 'All', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'chest', label: 'Chest', majorGroup: 'Chest', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'back', label: 'Back', majorGroup: 'Back', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'shoulders', label: 'Shoulders', majorGroup: 'Shoulders', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'biceps', label: 'Biceps', majorGroup: 'Arms', muscleId: 'biceps', equipment: 'All', category: 'All' },
+  { id: 'triceps', label: 'Triceps', majorGroup: 'Arms', muscleId: 'triceps', equipment: 'All', category: 'All' },
+  { id: 'forearms', label: 'Forearms', majorGroup: 'Arms', muscleId: 'forearms', equipment: 'All', category: 'All' },
+  { id: 'abs', label: 'Abs', majorGroup: 'Core & Abs', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'legs', label: 'Legs', majorGroup: 'Legs', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'glutes', label: 'Glutes', majorGroup: 'Legs', muscleId: 'glutes', equipment: 'All', category: 'All' },
+  { id: 'neck', label: 'Neck', majorGroup: 'Neck', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'calisthenics', label: 'Calisthenics', majorGroup: 'All', muscleId: 'All', equipment: 'All', category: 'Calisthenics' },
+  { id: 'cardio', label: 'Cardio', majorGroup: 'Cardio & Conditioning', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'stretching', label: 'Stretching', majorGroup: 'Mobility & Flexibility', muscleId: 'All', equipment: 'All', category: 'All' },
+  { id: 'machine', label: 'Machine', majorGroup: 'All', muscleId: 'All', equipment: 'Machine', category: 'All' },
+  { id: 'dumbbell', label: 'Dumbbell', majorGroup: 'All', muscleId: 'All', equipment: 'Dumbbells', category: 'All' },
+  { id: 'barbell', label: 'Barbell', majorGroup: 'All', muscleId: 'All', equipment: 'Barbell', category: 'All' },
+];
+
 export const ExerciseLibraryScreen: React.FC<{
   selectForDay?: DayOfWeek;
   replaceInstanceId?: string;
@@ -1442,6 +1473,7 @@ export const ExerciseLibraryScreen: React.FC<{
     initialGroup || 'All'
   );
   const [muscleId, setMuscleId] = useState<'All' | MuscleId>('All');
+  const [category, setCategory] = useState<'All' | ExerciseCategory>('All');
   const [environment, setEnvironment] = useState<'All' | EnvironmentTag>('All');
   const [equipment, setEquipment] = useState<'All' | EquipmentFilterTag>('All');
   const [difficulty, setDifficulty] = useState<'All' | Exercise['difficulty']>('All');
@@ -1455,6 +1487,7 @@ export const ExerciseLibraryScreen: React.FC<{
 
   const activeFilterCount =
     (muscleId !== 'All' ? 1 : 0) +
+    (category !== 'All' ? 1 : 0) +
     (environment !== 'All' ? 1 : 0) +
     (equipment !== 'All' ? 1 : 0) +
     (difficulty !== 'All' ? 1 : 0) +
@@ -1465,22 +1498,26 @@ export const ExerciseLibraryScreen: React.FC<{
       query,
       majorGroup,
       muscleId,
+      category,
       environment,
       equipment,
       difficulty,
       goal,
     });
-  }, [query, majorGroup, muscleId, environment, equipment, difficulty, goal]);
+  }, [query, majorGroup, muscleId, category, environment, equipment, difficulty, goal]);
 
-  const handleGroupChange = (group: 'All' | MajorMuscleCategory) => {
-    setMajorGroup(group);
-    setMuscleId('All');
+  const handleCategoryPreset = (preset: LibraryCategoryPreset) => {
+    setMajorGroup(preset.majorGroup);
+    setMuscleId(preset.muscleId);
+    setEquipment(preset.equipment);
+    setCategory(preset.category);
   };
 
   const resetAllFilters = () => {
     setQuery('');
     setMajorGroup('All');
     setMuscleId('All');
+    setCategory('All');
     setEnvironment('All');
     setEquipment('All');
     setDifficulty('All');
@@ -1582,22 +1619,29 @@ export const ExerciseLibraryScreen: React.FC<{
           </button>
         </div>
 
-        {/* Major Muscle Category Tabs (All + 9 Categories A-I) */}
+        {/* All Category Tabs (Chest, Back, Shoulders, Biceps, Triceps, Forearms, Abs, Legs, Glutes, Calisthenics, Cardio, Stretching, Machine, Dumbbell, Barbell) */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-          {(['All', ...MAJOR_MUSCLE_GROUPS] as const).map((grp) => (
-            <button
-              key={grp}
-              type="button"
-              onClick={() => handleGroupChange(grp)}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-                majorGroup === grp
-                  ? 'bg-[#1769FF] text-white'
-                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {grp}
-            </button>
-          ))}
+          {LIBRARY_CATEGORY_PRESETS.map((preset) => {
+            const isActive =
+              majorGroup === preset.majorGroup &&
+              muscleId === preset.muscleId &&
+              equipment === preset.equipment &&
+              category === preset.category;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleCategoryPreset(preset)}
+                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+                  isActive
+                    ? 'bg-[#1769FF] text-white'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Sub-Muscle Quick Strip when a Major Group is selected */}
@@ -1896,6 +1940,32 @@ export const ExerciseDetailScreen: React.FC<{
     setTimeout(() => setAddedToDay(null), 2500);
   };
 
+  const handleStartExerciseWorkout = async () => {
+    const today = getTodayDayOfWeek();
+    const todaySchedule = schedules.find((s) => s.dayOfWeek === today);
+    if (todaySchedule) {
+      const alreadyScheduled = todaySchedule.exercises.some(
+        (item) => item.exerciseId === exercise.id
+      );
+      if (!alreadyScheduled) {
+        const newItem: ScheduledExercise = {
+          instanceId: `${exercise.id}-${Date.now().toString(36)}`,
+          exerciseId: exercise.id,
+          sets: exercise.defaultSets,
+          reps: exercise.defaultReps,
+          restSeconds: exercise.defaultRestSeconds,
+        };
+        await updateDaySchedule({
+          ...todaySchedule,
+          isRecoveryDay: false,
+          exercises: [newItem, ...todaySchedule.exercises],
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+    setScreen({ type: 'active_workout', dayOfWeek: today });
+  };
+
   const linkedMachine = getMachineByExerciseId(exercise.id);
   const animationSpec = getExerciseAnimation(exercise.id);
   const stabilizerLabels = (animationSpec?.stabilizerMuscleIds || [])
@@ -1946,6 +2016,14 @@ export const ExerciseDetailScreen: React.FC<{
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
+            onClick={handleStartExerciseWorkout}
+            className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] hover:bg-[#1255D6] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-sm transition"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>Start Workout</span>
+          </button>
+          <button
+            type="button"
             onClick={() =>
               setScreen({
                 type: 'live_training',
@@ -1979,10 +2057,10 @@ export const ExerciseDetailScreen: React.FC<{
           <button
             type="button"
             onClick={() => setShowDayPicker((prev) => !prev)}
-            className="min-h-[44px] px-4 rounded-xl bg-[#1769FF] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[#101828] dark:text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>{addedToDay ? `Added to ${addedToDay}` : 'Add to Workout Day'}</span>
+            <span>{addedToDay ? `Added to ${addedToDay}` : 'Add to Day'}</span>
           </button>
         </div>
       </div>
@@ -2007,7 +2085,7 @@ export const ExerciseDetailScreen: React.FC<{
         </div>
       )}
 
-      {/* Side-by-Side Animated Demonstration & Instruction Panel */}
+      {/* Prominent Real Human Demonstration Video & Instruction Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-4">
           <ExerciseAnimator
@@ -2085,6 +2163,9 @@ export const ExerciseDetailScreen: React.FC<{
             </span>
           </div>
 
+          {/* Interactive Rest Timer */}
+          <InlineRestTimer defaultSeconds={exercise.defaultRestSeconds || 60} compact />
+
           {/* Recommended Weight & Progression Insight */}
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -2140,14 +2221,24 @@ export const ExerciseDetailScreen: React.FC<{
             </div>
           )}
 
-          {/* Starting Position */}
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1">
+          {/* Correct Posture & Starting Position */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1.5">
             <h3 className="text-xs font-semibold text-[#101828] dark:text-white">
-              Starting Position
+              Correct Posture & Starting Position
             </h3>
             <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               {exercise.startingPosition}
             </p>
+            {animationSpec?.alignmentCue && (
+              <p className="text-xs font-medium text-[#1769FF] leading-relaxed">
+                Spine & Joint Alignment: {animationSpec.alignmentCue}
+              </p>
+            )}
+            {animationSpec?.correctReason && (
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                Why This Form Works: {animationSpec.correctReason}
+              </p>
+            )}
           </div>
 
           {/* Step-by-Step Instructions */}

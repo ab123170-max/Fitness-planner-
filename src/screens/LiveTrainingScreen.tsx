@@ -16,11 +16,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { CameraPositionGuideModal } from '../components/CameraPositionGuideModal';
+import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { LiveCameraStage } from '../components/LiveCameraStage';
-import { StickFigureStageSvg } from '../components/StickFigureStageSvg';
 import { useFitness } from '../context/FitnessContext';
-import { sampleExerciseCycle } from '../data/animationRigs';
-import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { getExerciseById } from '../data/exercises';
 import { getTodayDayOfWeek } from '../db/database';
 import { AppScreen } from '../types/fitness';
@@ -73,7 +71,6 @@ export const LiveTrainingScreen: React.FC<LiveTrainingScreenProps> = ({
   } = useFitness();
 
   const exercise = getExerciseById(exerciseId);
-  const animSpec = useMemo(() => (exercise ? getExerciseAnimation(exercise.id) : undefined), [exercise]);
 
   const engine = useMemo(() => (exercise ? new ExercisePostureEngine(exercise) : null), [exercise]);
   const biomechanics = engine?.getProfile();
@@ -83,7 +80,6 @@ export const LiveTrainingScreen: React.FC<LiveTrainingScreenProps> = ({
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
   const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(true);
   const [fullScreenCamera, setFullScreenCamera] = useState<boolean>(false);
-  const [syncMode, setSyncMode] = useState<'match_user' | 'target_tempo'>('match_user');
 
   const [targetSets, setTargetSets] = useState<number>(initialSets ?? exercise?.defaultSets ?? 3);
   const [targetReps, setTargetReps] = useState<number>(() =>
@@ -113,7 +109,6 @@ export const LiveTrainingScreen: React.FC<LiveTrainingScreenProps> = ({
   const [restRemaining, setRestRemaining] = useState<number | null>(null);
 
   const [evalState, setEvalState] = useState<PostureEvaluationState | null>(null);
-  const [tempoProgress, setTempoProgress] = useState(0.06);
   const [summary, setSummary] = useState<LiveTrainingResultSummary | null>(null);
 
   const scoreHistoryRef = useRef<number[]>([]);
@@ -160,22 +155,6 @@ export const LiveTrainingScreen: React.FC<LiveTrainingScreenProps> = ({
     }, 1000);
     return () => window.clearInterval(id);
   }, [stageMode, restRemaining, paused, engine, currentSet, voiceEnabled]);
-
-  // Reference stick-figure target tempo clock
-  useEffect(() => {
-    if (stageMode !== 'active' || paused || syncMode !== 'target_tempo' || !animSpec) return;
-    let raf = 0;
-    let last = performance.now();
-    const cycleMs = biomechanics?.targetCycleMs || animSpec.cycleMs || 2600;
-    const tick = (now: number) => {
-      const dt = now - last;
-      last = now;
-      setTempoProgress((prev) => (prev + dt / cycleMs) % 1);
-      raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
-  }, [stageMode, paused, syncMode, animSpec, biomechanics]);
 
   const startLiveCamera = async (desiredFacing: CameraFacing = facingMode) => {
     setIsStartingCamera(true);
@@ -443,11 +422,6 @@ export const LiveTrainingScreen: React.FC<LiveTrainingScreenProps> = ({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  // Sample reference animation pose synchronized either with user phase or target tempo
-  const refProgress =
-    syncMode === 'match_user' ? evalState?.syncCycleProgress ?? 0.06 : tempoProgress;
-  const refSampled = animSpec ? sampleExerciseCycle(animSpec, refProgress) : null;
-
   return (
     <div className="space-y-4">
       {/* Compact Session Top Header */}
@@ -664,83 +638,32 @@ export const LiveTrainingScreen: React.FC<LiveTrainingScreenProps> = ({
             </div>
           )}
 
-          {/* Synchronized Split-Screen (Reference Animation Left + Live Camera Right) */}
+          {/* Synchronized Split-Screen (Real Exercise Demonstration Left + Live Camera Right) */}
           <div
             className={`grid gap-4 items-stretch ${
               fullScreenCamera ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
             }`}
           >
-            {/* LEFT SIDE: Synchronized Reference Exercise Stick Figure */}
-            {!fullScreenCamera && animSpec && refSampled && (
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-semibold text-[#1769FF]">
-                      Reference Demonstration
-                    </p>
-                    <h2 className="font-semibold text-sm text-[#101828] dark:text-white">
-                      {refSampled.activePhase.title}
-                    </h2>
-                  </div>
-
-                  {/* Synchronize Mode Selector */}
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setSyncMode('match_user')}
-                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
-                        syncMode === 'match_user'
-                          ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      Sync to You
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSyncMode('target_tempo')}
-                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
-                        syncMode === 'target_tempo'
-                          ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      Target Speed
-                    </button>
-                  </div>
-                </div>
-
-                <StickFigureStageSvg
-                  spec={animSpec}
-                  pose={refSampled.pose}
-                  majorGroup={exercise.majorGroup}
-                  subGroup={exercise.subGroup}
-                  breathing={refSampled.breathing}
-                  breathScale={refSampled.breathScale}
-                  effortLevel={refSampled.effortLevel}
-                  arrows={
-                    refSampled.arrowStage === 'start'
-                      ? animSpec.startArrows
-                      : refSampled.arrowStage === 'mid'
-                      ? animSpec.midArrows
-                      : animSpec.endArrows
-                  }
-                  showBreathing
-                  showAnchors
-                  showAlignmentLine
+            {/* LEFT SIDE: Real Human Exercise Demonstration */}
+            {!fullScreenCamera && (
+              <div className="space-y-3">
+                <ExerciseAnimator
+                  exercise={exercise}
+                  workoutCompact
+                  prescribedMeta={`${targetSets} × ${
+                    biomechanics.isIsometric ? `${targetHoldSeconds}s` : `${targetReps} reps`
+                  }`}
                 />
-
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <p className="text-slate-700 dark:text-slate-300 leading-snug">
-                    <span className="font-semibold text-[#101828] dark:text-white">Cue: </span>
-                    {refSampled.activePhase.cue}
-                  </p>
-                  {evalState?.consistencyScore !== null && evalState?.consistencyScore !== undefined && (
-                    <span className="font-mono-num text-[11px] font-semibold text-[#16A34A] whitespace-nowrap shrink-0">
-                      Consistency {evalState.consistencyScore}%
+                {evalState?.consistencyScore !== null && evalState?.consistencyScore !== undefined && (
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-2.5 flex items-center justify-between text-xs">
+                    <span className="text-slate-600 dark:text-slate-300 font-medium">
+                      Live Form Consistency (when full body framed)
                     </span>
-                  )}
-                </div>
+                    <span className="font-mono-num font-bold text-[#16A34A]">
+                      {evalState.consistencyScore}%
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 

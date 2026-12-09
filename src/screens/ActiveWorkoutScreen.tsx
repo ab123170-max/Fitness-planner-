@@ -19,6 +19,7 @@ import {
 import { ExerciseAnimator } from '../components/ExerciseAnimator';
 import { useFitness } from '../context/FitnessContext';
 import { EXERCISES, getExerciseById } from '../data/exercises';
+import { getExerciseAnimation } from '../data/exerciseAnimations';
 import { CompletedExerciseLog, DayOfWeek } from '../types/fitness';
 import {
   distanceToKm,
@@ -1208,23 +1209,52 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
           )}
         </div>
 
-        <div>
-          <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
-            Form & Breathing Cues
-          </h2>
-          <ol className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
-            {activeEx.instructions.map((step, idx) => (
-              <li key={idx}>
-                <span className="font-mono-num text-xs font-bold text-[#1769FF] mr-2">
-                  {idx + 1}.
-                </span>
-                {step}
-              </li>
-            ))}
-          </ol>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Breathing: {activeEx.breathingTechnique}
-          </p>
+        <div className="space-y-3">
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1">
+            <h2 className="text-xs font-semibold text-[#1769FF]">
+              Correct Posture & Starting Position
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              {activeEx.startingPosition}
+            </p>
+            {getExerciseAnimation(activeEx.id)?.alignmentCue && (
+              <p className="text-xs font-medium text-[#101828] dark:text-slate-200 pt-0.5">
+                Spine & Joint Alignment: {getExerciseAnimation(activeEx.id)?.alignmentCue}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
+              Step-by-Step Instructions & Breathing
+            </h2>
+            <ol className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+              {activeEx.instructions.map((step, idx) => (
+                <li key={idx}>
+                  <span className="font-mono-num text-xs font-bold text-[#1769FF] mr-2">
+                    {idx + 1}.
+                  </span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-2 text-xs text-[#1769FF] font-medium">
+              Breathing: {activeEx.breathingTechnique}
+            </p>
+          </div>
+
+          {activeEx.commonMistakes.length > 0 && (
+            <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 p-3.5 space-y-1">
+              <h3 className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                Common Mistakes to Avoid
+              </h3>
+              <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                {activeEx.commonMistakes.map((mistake, idx) => (
+                  <li key={idx}>{mistake}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
 
         {/* Control Buttons */}
