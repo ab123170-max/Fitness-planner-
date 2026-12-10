@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Haptics } from '@capacitor/haptics';
 import {
   cacheStaticAssetsInCacheAPI,
@@ -40,6 +40,13 @@ import { buildMergedStepRecord } from '../utils/pedometerService';
 import { parseRepString } from '../utils/progressionEngine';
 import { resolveLogCalories } from '../utils/calorieEngine';
 import { adaptWeekScheduleToEquipment } from '../utils/equipmentAdapter';
+import { cloudSync, SyncStatusSnapshot } from '../services/cloudSync';
+import { UpdateState, versionManager } from '../services/versionManager';
+import {
+  nativeVibrate,
+  registerAndroidBackHandler,
+  syncNativeReminders,
+} from '../utils/androidNativeBridge';
 
 interface InAppReminderToast {
   id: string;
@@ -52,6 +59,16 @@ interface FitnessContextValue {
   screen: AppScreen;
   setScreen: (screen: AppScreen) => void;
   navigateTab: (tab: MainTab) => void;
+  goBack: () => boolean;
+  backExitPromptVisible: boolean;
+  updateState: UpdateState;
+  checkForAppUpdates: () => Promise<UpdateState>;
+  applyAppUpdate: () => Promise<void>;
+  syncStatus: SyncStatusSnapshot;
+  syncNow: () => Promise<{ ok: boolean; message?: string }>;
+  signInSync: (email: string, password: string) => Promise<{ ok: boolean; message?: string; importedRecords?: number }>;
+  registerSync: (email: string, password: string, displayName: string) => Promise<{ ok: boolean; message?: string }>;
+  signOutSync: () => void;
   profile: UserProfile | null;
   settings: AppSettings;
   schedules: WorkoutDaySchedule[];
@@ -119,7 +136,13 @@ const FitnessContext = createContext<FitnessContextValue | null>(null);
 
 export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [ready, setReady] = useState(false);
-  const [screen, setScreen] = useState<AppScreen>({ type: 'splash' });
+  const [screen, setScreenState] = useState<AppScreen>({ type: 'splash' });
+  const screenHistoryRef = useRef<AppScreen[]>([]);
+  const lastBackPressRef = useRef<number>(0);
+  const [backExitPromptVisible, setBackExitPromptVisible] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateState>(() => versionManager.getState());
+  const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() => cloudSync.getStatus());
+
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [schedules, setSchedules] = useState<WorkoutDaySchedule[]>([]);
@@ -143,6 +166,49 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeReminderToast, setActiveReminderToast] = useState<InAppReminderToast | null>(null);
   const [notifiedTodayKeys, setNotifiedTodayKeys] = useState<Set<string>>(() => new Set());
 
+  const setScreen = useCallback((next: AppScreen) => {
+    setScreenState((prev) => {
+      if (prev.type !== 'splash' && JSON.stringify(prev) !== JSON.stringify(next)) {
+        screenHistoryRef.current = [...screenHistoryRef.current.slice(-24), prev];
+      }
+      return next;
+    });
+  }, []);
+
+  const goBack = useCallback((): boolean => {
+    const history = screenHistoryRef.current;
+    if (history.length > 0) {
+      const previous = history[history.length - 1];
+      screenHistoryRef.current = history.slice(0, -1);
+      setScreenState(previous);
+      return true;
+    }
+
+    if (screen.type !== 'tab') {
+      setScreenState({ type: 'tab', tab: 'home' });
+      return true;
+    }
+
+    if (screen.tab !== 'home') {
+      setScreenState({ type: 'tab', tab: 'home' });
+      return true;
+    }
+
+    const now = Date.now();
+    if (now - lastBackPressRef.current < 2200) {
+      setBackExitPromptVisible(false);
+      return false; // Let Android activity finish on second back tap
+    }
+    lastBackPressRef.current = now;
+    setBackExitPromptVisible(true);
+    window.setTimeout(() => setBackExitPromptVisible(false), 2200);
+    return true;
+  }, [screen]);
+
+  useEffect(() => {
+    return registerAndroidBackHandler(goBack);
+  }, [goBack]);
+
   const applyThemeClass = useCallback((theme: 'light' | 'dark') => {
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
@@ -158,6 +224,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const triggerDeviceVibration = useCallback(async () => {
     if (settings.vibrationEnabled === false) return;
+    if (nativeVibrate(260)) return;
     try {
       await Haptics.vibrate({ duration: 350 });
     } catch {
@@ -190,8 +257,22 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setMilestones(data.milestones);
     setProgressPhotos(data.progressPhotos);
     applyThemeClass(data.settings.theme);
+    syncNativeReminders(data.settings.reminders);
     return data;
   }, [applyThemeClass]);
+
+  useEffect(() => {
+    const unsubVer = versionManager.subscribe(setUpdateState);
+    const unsubSync = cloudSync.subscribe(setSyncStatus);
+    versionManager.init();
+    cloudSync.init(async () => {
+      await hydrate();
+    });
+    return () => {
+      unsubVer();
+      unsubSync();
+    };
+  }, [hydrate]);
 
   useEffect(() => {
     let mounted = true;
@@ -204,15 +285,15 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setTimeout(() => {
           if (!mounted) return;
           if (data.profile && data.profile.onboardingCompleted) {
-            setScreen({ type: 'tab', tab: 'home' });
+            setScreenState({ type: 'tab', tab: 'home' });
           } else {
-            setScreen({ type: 'onboarding' });
+            setScreenState({ type: 'onboarding' });
           }
         }, 700);
       } catch {
         if (mounted) {
           setReady(true);
-          setScreen({ type: 'onboarding' });
+          setScreenState({ type: 'onboarding' });
         }
       }
     })();
@@ -293,9 +374,12 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [unlockMilestoneIfNeeded]
   );
 
-  const navigateTab = useCallback((tab: MainTab) => {
-    setScreen({ type: 'tab', tab });
-  }, []);
+  const navigateTab = useCallback(
+    (tab: MainTab) => {
+      setScreen({ type: 'tab', tab });
+    },
+    [setScreen]
+  );
 
   const saveProfile = useCallback(
     async (nextProfile: UserProfile) => {
@@ -322,6 +406,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         await putItem('bodyMeasurements', bm);
         setBodyMeasurements([bm]);
       }
+      cloudSync.queueMutationSync();
     },
     [weightHistory.length, bodyMeasurements.length]
   );
@@ -334,6 +419,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (patch.theme) {
         applyThemeClass(patch.theme);
       }
+      if (patch.reminders) {
+        syncNativeReminders(next.reminders);
+      }
+      cloudSync.queueMutationSync();
     },
     [settings, applyThemeClass]
   );
@@ -348,6 +437,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const stamped = { ...updatedDay, updatedAt: new Date().toISOString() };
       await putItem('workoutSchedules', stamped);
       setSchedules((prev) => prev.map((d) => (d.id === stamped.id ? stamped : d)));
+      cloudSync.queueMutationSync();
     },
     []
   );
@@ -375,11 +465,13 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const exists = prev.some((w) => w.id === workout.id);
       return exists ? prev.map((w) => (w.id === workout.id ? workout : w)) : [...prev, workout];
     });
+    cloudSync.queueMutationSync();
   }, []);
 
   const deleteCustomWorkout = useCallback(async (id: string) => {
     await deleteItem('customWorkouts', id);
     setCustomWorkouts((prev) => prev.filter((w) => w.id !== id));
+    cloudSync.queueMutationSync();
   }, []);
 
   const adaptScheduleToEquipment = useCallback(
@@ -389,6 +481,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (totalSwaps > 0) {
         await putMany('workoutSchedules', adapted);
         setSchedules(adapted);
+        cloudSync.queueMutationSync();
       }
       return totalSwaps;
     },
@@ -848,7 +941,22 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const reloadAllFromDatabase = useCallback(async () => {
     await hydrate();
+    cloudSync.queueMutationSync();
   }, [hydrate]);
+
+  const checkForAppUpdates = useCallback(() => versionManager.checkForUpdates(), []);
+  const applyAppUpdate = useCallback(() => versionManager.applyUpdate(), []);
+  const syncNow = useCallback(() => cloudSync.syncNow(), []);
+  const signInSync = useCallback(
+    (email: string, password: string) => cloudSync.login({ email, password }),
+    []
+  );
+  const registerSync = useCallback(
+    (email: string, password: string, displayName: string) =>
+      cloudSync.register({ email, password, displayName }),
+    []
+  );
+  const signOutSync = useCallback(() => cloudSync.signOut(), []);
 
   const value = useMemo<FitnessContextValue>(
     () => ({
@@ -856,6 +964,16 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       screen,
       setScreen,
       navigateTab,
+      goBack,
+      backExitPromptVisible,
+      updateState,
+      checkForAppUpdates,
+      applyAppUpdate,
+      syncStatus,
+      syncNow,
+      signInSync,
+      registerSync,
+      signOutSync,
       profile,
       settings,
       schedules,
@@ -888,33 +1006,109 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       adaptScheduleToEquipment,
       saveCustomWorkout,
       deleteCustomWorkout,
-      logCompletedWorkout,
-      logMachineWorkout,
-      deleteMachineLog,
+      logCompletedWorkout: async (workout) => {
+        await logCompletedWorkout(workout);
+        cloudSync.queueMutationSync();
+      },
+      logMachineWorkout: async (entry) => {
+        const res = await logMachineWorkout(entry);
+        cloudSync.queueMutationSync();
+        return res;
+      },
+      deleteMachineLog: async (id) => {
+        await deleteMachineLog(id);
+        cloudSync.queueMutationSync();
+      },
       setAvailableMachines,
-      addWeightEntry,
-      addBodyMeasurement,
-      logChinUpSession,
-      logPushUpSession,
-      logPlankSession,
-      logCardioSession,
-      addNutritionEntry,
-      deleteNutritionEntry,
-      recordDailySteps,
-      logFitnessTest,
-      deleteFitnessTest,
-      logSleepRecovery,
-      addFitnessGoal,
-      toggleFitnessGoal,
-      deleteFitnessGoal,
-      addProgressPhoto,
-      deleteProgressPhoto,
+      addWeightEntry: async (w, d) => {
+        await addWeightEntry(w, d);
+        cloudSync.queueMutationSync();
+      },
+      addBodyMeasurement: async (entry) => {
+        await addBodyMeasurement(entry);
+        cloudSync.queueMutationSync();
+      },
+      logChinUpSession: async (session) => {
+        await logChinUpSession(session);
+        cloudSync.queueMutationSync();
+      },
+      logPushUpSession: async (session) => {
+        await logPushUpSession(session);
+        cloudSync.queueMutationSync();
+      },
+      logPlankSession: async (session) => {
+        await logPlankSession(session);
+        cloudSync.queueMutationSync();
+      },
+      logCardioSession: async (session) => {
+        await logCardioSession(session);
+        cloudSync.queueMutationSync();
+      },
+      addNutritionEntry: async (entry) => {
+        const res = await addNutritionEntry(entry);
+        cloudSync.queueMutationSync();
+        return res;
+      },
+      deleteNutritionEntry: async (id) => {
+        await deleteNutritionEntry(id);
+        cloudSync.queueMutationSync();
+      },
+      recordDailySteps: async (params) => {
+        const res = await recordDailySteps(params);
+        cloudSync.queueMutationSync();
+        return res;
+      },
+      logFitnessTest: async (test) => {
+        const res = await logFitnessTest(test);
+        cloudSync.queueMutationSync();
+        return res;
+      },
+      deleteFitnessTest: async (id) => {
+        await deleteFitnessTest(id);
+        cloudSync.queueMutationSync();
+      },
+      logSleepRecovery: async (entry) => {
+        const res = await logSleepRecovery(entry);
+        cloudSync.queueMutationSync();
+        return res;
+      },
+      addFitnessGoal: async (goal) => {
+        await addFitnessGoal(goal);
+        cloudSync.queueMutationSync();
+      },
+      toggleFitnessGoal: async (id) => {
+        await toggleFitnessGoal(id);
+        cloudSync.queueMutationSync();
+      },
+      deleteFitnessGoal: async (id) => {
+        await deleteFitnessGoal(id);
+        cloudSync.queueMutationSync();
+      },
+      addProgressPhoto: async (photo) => {
+        await addProgressPhoto(photo);
+        cloudSync.queueMutationSync();
+      },
+      deleteProgressPhoto: async (id) => {
+        await deleteProgressPhoto(id);
+        cloudSync.queueMutationSync();
+      },
       reloadAllFromDatabase,
     }),
     [
       ready,
       screen,
+      setScreen,
       navigateTab,
+      goBack,
+      backExitPromptVisible,
+      updateState,
+      checkForAppUpdates,
+      applyAppUpdate,
+      syncStatus,
+      syncNow,
+      signInSync,
+      registerSync,
+      signOutSync,
       profile,
       settings,
       schedules,

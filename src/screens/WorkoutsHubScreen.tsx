@@ -966,7 +966,7 @@ export const WorkoutProgramsScreen: React.FC = () => {
               className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col justify-between"
             >
               <div>
-                <div className="h-40 w-full bg-slate-200 dark:bg-slate-800 relative">
+                <div className="h-28 sm:h-36 w-full bg-slate-200 dark:bg-slate-800 relative">
                   <img
                     src={prog.imageUrl}
                     alt={prog.name}

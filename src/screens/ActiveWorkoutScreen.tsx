@@ -36,6 +36,10 @@ import {
   ExerciseProgressionFeedback,
 } from '../utils/progressionEngine';
 import { estimateExerciseCalories } from '../utils/calorieEngine';
+import {
+  clearNativeWorkoutNotification,
+  updateNativeWorkoutNotification,
+} from '../utils/androidNativeBridge';
 
 interface ExerciseSessionMetrics {
   reps: string;
@@ -229,6 +233,27 @@ export const ActiveWorkoutScreen: React.FC<{ dayOfWeek: DayOfWeek }> = ({ dayOfW
     }, 1000);
     return () => window.clearInterval(id);
   }, [restRemaining, paused, finishedSummary, triggerDeviceVibration]);
+
+  // Sync live workout status to Android ongoing notification when running in APK
+  useEffect(() => {
+    if (!workoutDay || finishedSummary || !started) {
+      clearNativeWorkoutNotification();
+      return;
+    }
+    const statusLabel =
+      restRemaining !== null
+        ? `Resting (${restRemaining}s) · Total ${formatDuration(elapsedSeconds)}`
+        : paused
+        ? `Paused · ${formatDuration(elapsedSeconds)}`
+        : `Active · ${formatDuration(elapsedSeconds)}`;
+    updateNativeWorkoutNotification(workoutDay.title, statusLabel);
+  }, [workoutDay, started, paused, restRemaining, elapsedSeconds, finishedSummary]);
+
+  useEffect(() => {
+    return () => {
+      clearNativeWorkoutNotification();
+    };
+  }, []);
 
   if (!workoutDay || items.length === 0) {
     return (

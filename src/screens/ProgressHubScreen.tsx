@@ -1638,7 +1638,7 @@ export const ProgressPhotosScreen: React.FC = () => {
               <img
                 src={p.dataUrl}
                 alt={`${p.label} progress check-in`}
-                className="w-full h-56 object-cover bg-slate-100 dark:bg-slate-800"
+                className="w-full h-40 sm:h-48 object-cover bg-slate-100 dark:bg-slate-800"
               />
               <div className="p-3.5 flex items-center justify-between gap-2">
                 <div>

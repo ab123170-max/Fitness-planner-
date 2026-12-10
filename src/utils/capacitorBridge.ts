@@ -1,6 +1,7 @@
 import { Camera } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { isAndroidWebViewBridge, nativeVibrate } from './androidNativeBridge';
 
 export type CameraFacing = 'user' | 'environment';
 
@@ -17,11 +18,12 @@ export interface CameraAcquisitionResult {
 }
 
 export function isNativeCapacitor(): boolean {
-  return Capacitor.isNativePlatform();
+  return Capacitor.isNativePlatform() || isAndroidWebViewBridge();
 }
 
 export function getRuntimePlatformLabel(): string {
   const platform = Capacitor.getPlatform();
+  if (isAndroidWebViewBridge()) return 'Android App (Hybrid Live WebView)';
   if (platform === 'android') return 'Android App (Capacitor)';
   if (platform === 'ios') return 'iOS App (Capacitor)';
   return 'Web / Android Browser';
@@ -163,6 +165,10 @@ export async function triggerTactileFeedback(
     } catch {
       // Fallback to web Vibration API below
     }
+  }
+
+  if (nativeVibrate(kind === 'set_done' ? 180 : 55)) {
+    return;
   }
 
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {

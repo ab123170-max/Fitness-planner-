@@ -1,13 +1,18 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
   Bell,
   Check,
+  Cloud,
   Database,
   Download,
+  Globe,
+  LogOut,
   Moon,
+  RefreshCw,
   ShieldCheck,
+  Smartphone,
   Sun,
   Upload,
 } from 'lucide-react';
@@ -23,6 +28,14 @@ import {
   formatWeight,
   GOAL_LABELS,
 } from '../utils/fitnessMath';
+import {
+  configureNativeLiveWebUrl,
+  exportNativeBackupJson,
+  getNativeAndroidAppInfo,
+  isAndroidWebViewBridge,
+  reloadNativeLiveWebApp,
+} from '../utils/androidNativeBridge';
+import { getRuntimePlatformLabel } from '../utils/capacitorBridge';
 
 export const ProfileScreen: React.FC = () => {
   const {
@@ -33,11 +46,30 @@ export const ProfileScreen: React.FC = () => {
     updateSettings,
     adaptScheduleToEquipment,
     setScreen,
+    updateState,
+    checkForAppUpdates,
+    applyAppUpdate,
+    syncStatus,
+    syncNow,
+    signInSync,
+    registerSync,
+    signOutSync,
   } = useFitness();
   const [burnTargetInput, setBurnTargetInput] = useState(
     String(settings.dailyBurnTargetKcal ?? 350)
   );
   const [adaptBanner, setAdaptBanner] = useState<string | null>(null);
+
+  // Sync Account & Live Web URL states
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [syncEmail, setSyncEmail] = useState('');
+  const [syncPassword, setSyncPassword] = useState('');
+  const [syncName, setSyncName] = useState(profile?.name || '');
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const nativeInfo = useMemo(() => getNativeAndroidAppInfo(), []);
+  const isAndroidHybrid = useMemo(() => isAndroidWebViewBridge(), []);
+  const [liveUrlInput, setLiveUrlInput] = useState(nativeInfo?.webUrl || '');
+  const [updateCheckMsg, setUpdateCheckMsg] = useState<string | null>(null);
 
   const EQUIPMENT_PRESETS = [
     'Bodyweight Only',
@@ -398,6 +430,277 @@ export const ProfileScreen: React.FC = () => {
         </button>
       </div>
 
+      {/* Cross-Device Sync & Live App Updates (Web <-> Android APK) */}
+      <div className="grid lg:grid-cols-2 gap-4">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Cloud className="w-5 h-5 text-[#1769FF] shrink-0" />
+              <div>
+                <div className="font-semibold text-sm text-[#101828] dark:text-white">
+                  Cross-Device Cloud Sync (Web ↔ Android APK)
+                </div>
+                <div className="text-xs text-slate-500">
+                  Keeps workouts, logs, schedules & goals synchronized with offline queueing
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {syncStatus.session ? (
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-sm text-[#101828] dark:text-white">
+                    {syncStatus.session.displayName}
+                  </div>
+                  <div className="text-xs text-slate-500">{syncStatus.session.email}</div>
+                </div>
+                <span
+                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${
+                    syncStatus.pendingChanges
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                      : 'bg-[#16A34A]/15 text-[#16A34A]'
+                  }`}
+                >
+                  {syncStatus.syncing
+                    ? 'Syncing...'
+                    : syncStatus.pendingChanges
+                    ? 'Queued Offline'
+                    : 'Synced'}
+                </span>
+              </div>
+              <div className="text-xs text-slate-500 font-mono-num">
+                Last sync:{' '}
+                {syncStatus.lastSyncedAt
+                  ? new Date(syncStatus.lastSyncedAt).toLocaleString()
+                  : 'Pending first push'}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncStatus.syncing}
+                  onClick={async () => {
+                    const res = await syncNow();
+                    setSyncMessage(
+                      res.ok ? 'All workouts and device records synced.' : res.message || 'Sync deferred.'
+                    );
+                  }}
+                  className="flex-1 min-h-[42px] rounded-xl bg-[#1769FF] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.syncing ? 'animate-spin' : ''}`} />
+                  <span>Sync Now</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    signOutSync();
+                    setSyncMessage('Signed out of cloud sync. Local device database stays intact.');
+                  }}
+                  className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSyncMessage(null);
+                if (authMode === 'register') {
+                  const res = await registerSync(syncEmail, syncPassword, syncName);
+                  setSyncMessage(
+                    res.ok ? 'Sync account created and local progress uploaded.' : res.message || 'Registration failed.'
+                  );
+                } else {
+                  const res = await signInSync(syncEmail, syncPassword);
+                  setSyncMessage(
+                    res.ok
+                      ? `Signed in and merged ${res.importedRecords ?? 0} cloud records.`
+                      : res.message || 'Sign in failed.'
+                  );
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('login')}
+                  className={`flex-1 min-h-[36px] rounded-lg text-xs font-semibold ${
+                    authMode === 'login'
+                      ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('register')}
+                  className={`flex-1 min-h-[36px] rounded-lg text-xs font-semibold ${
+                    authMode === 'register'
+                      ? 'bg-white dark:bg-slate-900 text-[#1769FF] shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Create Sync Account
+                </button>
+              </div>
+              {authMode === 'register' && (
+                <input
+                  type="text"
+                  value={syncName}
+                  onChange={(e) => setSyncName(e.target.value)}
+                  placeholder="Display name"
+                  className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs"
+                />
+              )}
+              <div className="grid sm:grid-cols-2 gap-2">
+                <input
+                  type="email"
+                  required
+                  value={syncEmail}
+                  onChange={(e) => setSyncEmail(e.target.value)}
+                  placeholder="Email address"
+                  className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={syncPassword}
+                  onChange={(e) => setSyncPassword(e.target.value)}
+                  placeholder="Password (min 6 chars)"
+                  className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={syncStatus.syncing}
+                className="w-full min-h-[42px] rounded-xl bg-[#101828] dark:bg-white text-white dark:text-[#101828] text-xs font-semibold disabled:opacity-60"
+              >
+                {syncStatus.syncing
+                  ? 'Connecting...'
+                  : authMode === 'register'
+                  ? 'Create Account & Sync Data'
+                  : 'Sign In & Merge Devices'}
+              </button>
+            </form>
+          )}
+
+          {(syncMessage || syncStatus.lastError) && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              {syncMessage || syncStatus.lastError}
+            </p>
+          )}
+        </div>
+
+        {/* Version, Live Web-to-APK Sync & Runtime Card */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Smartphone className="w-5 h-5 text-[#16A34A] shrink-0" />
+              <div>
+                <div className="font-semibold text-sm text-[#101828] dark:text-white">
+                  App Version & Live Web-to-APK Sync
+                </div>
+                <div className="text-xs text-slate-500">
+                  Runtime: {getRuntimePlatformLabel()}
+                </div>
+              </div>
+            </div>
+            <span className="font-mono-num text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+              v{updateState.currentVersion}
+            </span>
+          </div>
+
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3.5 space-y-1 text-xs">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Web Build ID</span>
+              <span className="font-mono-num font-semibold">{updateState.currentBuildId}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Package ID</span>
+              <span className="font-mono-num">com.fitplanner.ai</span>
+            </div>
+            {updateState.lastCheckedAt && (
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Last update check</span>
+                <span className="font-mono-num">
+                  {new Date(updateState.lastCheckedAt).toLocaleTimeString()}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={updateState.checking}
+              onClick={async () => {
+                const next = await checkForAppUpdates();
+                setUpdateCheckMsg(
+                  next.updateAvailable
+                    ? `Update found (${next.latestVersion || 'latest build'}). Tap Install Update.`
+                    : `You are running the latest deployed version (v${next.currentVersion}).`
+                );
+              }}
+              className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${updateState.checking ? 'animate-spin' : ''}`} />
+              <span>Check for Updates</span>
+            </button>
+            {updateState.updateAvailable && (
+              <button
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#1769FF] text-white text-xs font-semibold"
+              >
+                Install Update Now
+              </button>
+            )}
+          </div>
+
+          {updateCheckMsg && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">{updateCheckMsg}</p>
+          )}
+
+          {isAndroidHybrid && (
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <Globe className="w-3.5 h-3.5 text-[#1769FF]" />
+                <span>Android Hybrid Remote Web URL (HTTPS)</span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={liveUrlInput}
+                  onChange={(e) => setLiveUrlInput(e.target.value)}
+                  placeholder="https://your-fitplanner-domain.vercel.app"
+                  className="flex-1 min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-mono-num"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (configureNativeLiveWebUrl(liveUrlInput.trim())) {
+                      reloadNativeLiveWebApp();
+                    } else {
+                      setUpdateCheckMsg('Enter a valid HTTPS URL to connect live APK sync.');
+                    }
+                  }}
+                  className="min-h-[38px] px-3 rounded-xl bg-[#16A34A] text-white text-xs font-semibold"
+                >
+                  Apply & Load
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
       <PWAInstallButton variant="full" />
     </div>
   );
@@ -565,7 +868,11 @@ export const SettingsBackupScreen: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const downloadJson = (data: unknown, filename: string) => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const jsonText = JSON.stringify(data, null, 2);
+    if (exportNativeBackupJson(filename, jsonText)) {
+      return;
+    }
+    const blob = new Blob([jsonText], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

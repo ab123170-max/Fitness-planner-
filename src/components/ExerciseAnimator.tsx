@@ -197,8 +197,8 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
   if (!media) {
     if (cardPreview) {
       return (
-        <div className="w-24 h-20 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center text-slate-400">
-          <Dumbbell className="w-5 h-5" />
+        <div className="w-16 h-14 sm:w-20 sm:h-16 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center text-slate-400">
+          <Dumbbell className="w-4 h-4 sm:w-5 sm:h-5" />
         </div>
       );
     }
@@ -225,7 +225,7 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
     const hasGif = media.kind === 'gif' && Boolean(media.gifUrl);
 
     return (
-      <div className="relative w-24 h-20 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
+      <div className="relative w-16 h-14 sm:w-20 sm:h-16 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
         {!cardImgFailed && thumbUrl ? (
           <img
             src={thumbUrl}
@@ -236,12 +236,12 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
             className="w-full h-full object-cover"
           />
         ) : (
-          <Dumbbell className="w-6 h-6 text-slate-400" />
+          <Dumbbell className="w-5 h-5 text-slate-400" />
         )}
         {(hasVideo || hasGif) && (
           <span
             aria-hidden="true"
-            className="absolute bottom-1 right-1 w-5 h-5 rounded-md bg-slate-950/75 text-white flex items-center justify-center"
+            className="absolute bottom-1 right-1 w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-slate-950/75 text-white flex items-center justify-center"
           >
             <Play className="w-2.5 h-2.5 fill-current" />
           </span>
@@ -295,22 +295,28 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
     const startErr = Boolean(photoLoadErrors.start);
     const peakErr = Boolean(photoLoadErrors.peak);
 
-    const frameHeightClass = fullView
-      ? 'h-[52vh] min-h-[260px]'
+    const splitFrameHeightClass = fullView
+      ? 'h-48 sm:h-[46vh] min-h-[160px]'
       : workoutCompact
-      ? 'h-[210px] sm:h-[240px]'
-      : 'h-[260px] sm:h-[330px]';
+      ? 'h-28 sm:h-36'
+      : 'h-32 sm:h-48 md:h-56';
+
+    const singleFrameHeightClass = fullView
+      ? 'h-[44vh] sm:h-[54vh] min-h-[200px]'
+      : workoutCompact
+      ? 'h-36 sm:h-48'
+      : 'h-44 sm:h-64 md:h-72';
 
     if (activeStage === 'split' && hasPeak) {
       return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
           {/* Starting Position Photo */}
-          <div className="rounded-2xl bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
-            <div className="px-3 py-1.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between text-[11px] font-semibold text-slate-200">
-              <span>01 · {media.photos.labelStart || 'Starting Position'}</span>
-              <span className="text-[#60A5FA]">Setup</span>
+          <div className="rounded-xl sm:rounded-2xl bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div className="px-2 sm:px-3 py-1 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold text-slate-200">
+              <span className="truncate">01 · Start</span>
+              <span className="text-[#60A5FA] shrink-0 hidden sm:inline">Setup</span>
             </div>
-            <div className={`relative w-full ${frameHeightClass} bg-slate-900 flex items-center justify-center`}>
+            <div className={`relative w-full ${splitFrameHeightClass} bg-slate-900 flex items-center justify-center`}>
               {!startErr ? (
                 <img
                   src={media.photos.startUrl}
@@ -329,12 +335,12 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
           </div>
 
           {/* Peak Movement Photo */}
-          <div className="rounded-2xl bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
-            <div className="px-3 py-1.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between text-[11px] font-semibold text-slate-200">
-              <span>02 · {media.photos.labelPeak || 'Peak Movement'}</span>
-              <span className="text-[#34D399]">Execution</span>
+          <div className="rounded-xl sm:rounded-2xl bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div className="px-2 sm:px-3 py-1 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold text-slate-200">
+              <span className="truncate">02 · Peak</span>
+              <span className="text-[#34D399] shrink-0 hidden sm:inline">Execution</span>
             </div>
-            <div className={`relative w-full ${frameHeightClass} bg-slate-900 flex items-center justify-center`}>
+            <div className={`relative w-full ${splitFrameHeightClass} bg-slate-900 flex items-center justify-center`}>
               {!peakErr && media.photos.peakUrl ? (
                 <img
                   src={media.photos.peakUrl}
@@ -363,7 +369,7 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
 
     return (
       <div className="rounded-2xl bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden">
-        <div className={`relative w-full ${frameHeightClass} flex items-center justify-center bg-slate-900`}>
+        <div className={`relative w-full ${singleFrameHeightClass} flex items-center justify-center bg-slate-900`}>
           {!chosenErr ? (
             <img
               src={chosenUrl}
@@ -518,10 +524,10 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
           <div
             className={`relative w-full rounded-2xl bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden flex items-center justify-center ${
               fullView
-                ? 'flex-1 min-h-[280px] max-h-[62vh]'
+                ? 'flex-1 min-h-[220px] max-h-[58vh]'
                 : workoutCompact
-                ? 'aspect-video max-h-[260px]'
-                : 'aspect-video max-h-[420px]'
+                ? 'aspect-video max-h-[185px] sm:max-h-[230px]'
+                : 'aspect-video max-h-[220px] sm:max-h-[320px] lg:max-h-[380px]'
             }`}
           >
             <video
@@ -679,10 +685,10 @@ export const ExerciseAnimator: React.FC<ExerciseAnimatorProps> = ({
           <div
             className={`relative w-full rounded-2xl bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden flex items-center justify-center ${
               fullView
-                ? 'flex-1 min-h-[280px] max-h-[62vh]'
+                ? 'flex-1 min-h-[220px] max-h-[58vh]'
                 : workoutCompact
-                ? 'h-[220px] sm:h-[250px]'
-                : 'h-[290px] sm:h-[360px]'
+                ? 'h-36 sm:h-48'
+                : 'h-44 sm:h-64 lg:h-72'
             }`}
           >
             <img

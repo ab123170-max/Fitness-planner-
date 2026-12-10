@@ -24,6 +24,12 @@ import {
   requestMotionSensorPermission,
   startLiveStepDetector,
 } from '../utils/pedometerService';
+import {
+  getNativeHardwareStepsToday,
+  isAndroidWebViewBridge,
+  startNativeStepCounterService,
+  stopNativeStepCounterService,
+} from '../utils/androidNativeBridge';
 
 export const PedometerScreen: React.FC = () => {
   const {
@@ -50,6 +56,26 @@ export const PedometerScreen: React.FC = () => {
   const [showGoalEditor, setShowGoalEditor] = useState(false);
 
   const supportStatus = useMemo(() => getMotionSensorSupport(), []);
+  const hasAndroidStepBridge = useMemo(() => isAndroidWebViewBridge(), []);
+
+  // Poll native Android hardware STEP_COUNTER when running inside the FitPlanner APK
+  useEffect(() => {
+    if (!hasAndroidStepBridge) return;
+    const syncNativeSteps = () => {
+      const hwSteps = getNativeHardwareStepsToday();
+      if (hwSteps !== null && hwSteps > 0) {
+        setSensorSignalConfirmed(true);
+        void recordDailySteps({
+          dateKey: todayKey,
+          absoluteSensorHighWater: hwSteps,
+          goalSteps,
+        });
+      }
+    };
+    syncNativeSteps();
+    const timer = window.setInterval(syncNativeSteps, 4000);
+    return () => window.clearInterval(timer);
+  }, [hasAndroidStepBridge, todayKey, goalSteps, recordDailySteps]);
 
   // Attach live accelerometer listener when user activates live tracking
   useEffect(() => {
@@ -84,7 +110,13 @@ export const PedometerScreen: React.FC = () => {
   const handleToggleSensor = async () => {
     if (sensorActive) {
       setSensorActive(false);
+      if (hasAndroidStepBridge) stopNativeStepCounterService();
       setSensorStatusMsg('Live step sensor paused.');
+      return;
+    }
+    if (hasAndroidStepBridge && startNativeStepCounterService()) {
+      setSensorActive(true);
+      setSensorStatusMsg('Android hardware step counter service active.');
       return;
     }
     if (supportStatus === 'unavailable') {

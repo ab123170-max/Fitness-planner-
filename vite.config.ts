@@ -5,11 +5,58 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+const pkg = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')
+) as { version?: string };
+
 export default defineConfig(() => {
+  const appVersion = pkg.version || '2.5.0';
+  const builtAt = new Date().toISOString();
+  const buildId = `${appVersion}+${builtAt.replace(/[-:TZ.]/g, '').slice(0, 12)}`;
+
+  const versionManifestPayload = JSON.stringify(
+    {
+      appName: 'FitPlanner AI',
+      packageId: 'com.fitplanner.ai',
+      version: appVersion,
+      buildId,
+      builtAt,
+      minNativeVersionCode: 1,
+    },
+    null,
+    2
+  );
+
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __BUILD_ID__: JSON.stringify(buildId),
+      __BUILD_TIME__: JSON.stringify(builtAt),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'fitplanner-version-manifest',
+        configureServer(server) {
+          server.middlewares.use('/version.json', (_req, res) => {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            res.end(versionManifestPayload);
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.join(distDir, 'version.json'), versionManifestPayload, 'utf8');
+          }
+          const publicDir = path.resolve(__dirname, 'public');
+          if (fs.existsSync(publicDir)) {
+            fs.writeFileSync(path.join(publicDir, 'version.json'), versionManifestPayload, 'utf8');
+          }
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
@@ -49,10 +96,14 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
-          globIgnores: ['**/mediapipe/**'],
+          globIgnores: ['**/mediapipe/**', '**/version.json'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
           runtimeCaching: [
+            {
+              urlPattern: /\/(version\.json|api\/.*)/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /\/mediapipe\/.*/i,
               handler: 'CacheFirst',

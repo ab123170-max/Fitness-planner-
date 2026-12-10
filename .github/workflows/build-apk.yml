@@ -32,34 +32,18 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Add Android platform
-        run: npx cap add android
-
-      - name: Sync web app into Android
-        run: npx cap sync android
-
-      - name: Configure Android camera and haptic permissions
+      - name: Add Android platform if missing
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          node -e '
-            const fs = require("fs");
-            const file = process.argv[1];
-            let xml = fs.readFileSync(file, "utf8");
-            const perms = [
-              "<uses-permission android:name=\"android.permission.CAMERA\" />",
-              "<uses-permission android:name=\"android.permission.VIBRATE\" />",
-              "<uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\" />",
-              "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
-              "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />",
-              "<uses-feature android:name=\"android.hardware.camera.front\" android:required=\"false\" />"
-            ];
-            for (const p of perms) {
-              if (!xml.includes(p)) {
-                xml = xml.replace("<application", "    " + p + "\n    <application");
-              }
-            }
-            fs.writeFileSync(file, xml);
-          ' "$MANIFEST"
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Sync web app and configure Android hybrid shell
+        env:
+          FITPLANNER_WEB_URL: ${{ vars.FITPLANNER_WEB_URL || 'https://ais-pre-apc6wvfmvyau2qey4cgc2l-676545731868.asia-southeast1.run.app' }}
+        run: |
+          npx cap sync android
+          node scripts/configure-android-hybrid.mjs
 
       - name: Build debug APK
         working-directory: android

@@ -79,7 +79,7 @@ export const OnboardingScreen: React.FC = () => {
     <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0B0F17] flex flex-col justify-between">
       <div className="max-w-4xl w-full mx-auto px-4 py-8 md:py-14 flex-1 flex flex-col justify-center">
         <div className="grid md:grid-cols-2 gap-8 items-stretch bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm">
-          <div className="relative h-64 md:h-auto min-h-[280px] bg-slate-900">
+          <div className="relative h-40 sm:h-52 md:h-auto md:min-h-[280px] bg-slate-900">
             <img
               src={current.image}
               alt={current.title}

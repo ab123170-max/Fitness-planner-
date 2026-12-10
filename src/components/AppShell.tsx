@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Calendar,
+  CloudUpload,
   Home,
   MessageSquare,
+  RefreshCw,
   TrendingUp,
   User,
   WifiOff,
@@ -30,8 +32,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     schedules,
     activeReminderToast,
     dismissReminderToast,
+    updateState,
+    applyAppUpdate,
+    syncStatus,
+    syncNow,
+    backExitPromptVisible,
   } = useFitness();
   const isOnline = useOnlineStatus();
+  const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
 
   const activeTab: MainTab =
     screen.type === 'tab'
@@ -71,7 +79,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   return (
     <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0B0F17] text-[#101828] dark:text-slate-100 flex flex-col">
       {/* Top Bar: Clean 3-Zone Contract on Desktop, Compact 52px Header on Mobile */}
-      <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 pt-safe">
         <div className="max-w-6xl mx-auto h-full px-4 md:px-6 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Wordmark */}
           <button
@@ -125,10 +133,57 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Main Content Container */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 md:px-6 py-5 pb-24 md:pb-10">
+        {updateState.updateAvailable && !dismissedUpdateBanner && (
+          <div className="mb-4 rounded-2xl bg-[#1769FF] text-white px-4 py-3 flex items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm min-w-0">
+              <RefreshCw className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                New FitPlanner update ready
+                {updateState.latestVersion ? ` (v${updateState.latestVersion})` : ''} — tap to refresh without losing your logs.
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                className="min-h-[34px] px-3 rounded-lg bg-white text-[#1769FF] text-xs font-bold hover:bg-blue-50 transition"
+              >
+                Update Now
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedUpdateBanner(true)}
+                aria-label="Dismiss update notice"
+                className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-white/15"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {!isOnline && (
           <div className="mb-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3.5 py-2.5 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
             <WifiOff className="w-4 h-4 shrink-0" />
             <span>Offline Mode — All workouts, timers & local progress remain saved on device.</span>
+          </div>
+        )}
+
+        {isOnline && syncStatus.session && syncStatus.pendingChanges && (
+          <div className="mb-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-[#1769FF] dark:text-blue-300">
+            <div className="flex items-center gap-2">
+              <CloudUpload className="w-4 h-4 shrink-0" />
+              <span>{syncStatus.syncing ? 'Syncing your workout logs...' : 'Pending local changes queued for cloud sync.'}</span>
+            </div>
+            {!syncStatus.syncing && (
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                className="font-semibold underline"
+              >
+                Sync Now
+              </button>
+            )}
           </div>
         )}
 
@@ -146,6 +201,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+        )}
+
+        {backExitPromptVisible && (
+          <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 rounded-full bg-[#101828] text-white px-4 py-2 text-xs font-medium shadow-xl">
+            Press back again to exit FitPlanner AI
           </div>
         )}
 

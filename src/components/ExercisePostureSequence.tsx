@@ -39,21 +39,21 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
           </span>
         </div>
 
-        <div className={`grid grid-cols-1 ${peakPhoto ? 'md:grid-cols-2' : ''} gap-4`}>
+        <div className={`grid ${peakPhoto ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5 sm:gap-4`}>
           {/* 01 · Starting Position */}
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold font-mono-num text-[#1769FF]">
-                01 · {media.photos.labelStart || 'Starting Position'}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-2.5 sm:p-3.5 flex flex-col gap-2 sm:gap-3">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] sm:text-[11px] font-bold font-mono-num text-[#1769FF] truncate">
+                01 · {media.photos.labelStart || 'Start'}
               </span>
               {spec?.eccentricBreath && (
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 capitalize">
+                <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 capitalize shrink-0 hidden sm:inline">
                   {spec.eccentricBreath}
                 </span>
               )}
             </div>
 
-            <div className="rounded-xl bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden h-56 sm:h-64 flex items-center justify-center">
+            <div className="rounded-xl bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden h-32 sm:h-48 md:h-56 flex items-center justify-center">
               {!imgErrors.start && startPhoto ? (
                 <img
                   src={startPhoto}
@@ -64,18 +64,18 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <div className="flex flex-col items-center gap-1.5 text-slate-400 p-4 text-center">
-                  <ImageIcon className="w-6 h-6" />
-                  <span className="text-xs">Starting posture photo unavailable offline</span>
+                <div className="flex flex-col items-center gap-1.5 text-slate-400 p-3 text-center">
+                  <ImageIcon className="w-5 h-5" />
+                  <span className="text-[11px]">Photo unavailable offline</span>
                 </div>
               )}
             </div>
 
             <div>
-              <h3 className="font-semibold text-sm text-[#101828] dark:text-white">
+              <h3 className="font-semibold text-xs sm:text-sm text-[#101828] dark:text-white">
                 Setup &amp; Bracing
               </h3>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 {exercise.startingPosition}
               </p>
             </div>
@@ -83,19 +83,19 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
 
           {/* 02 · Peak Movement Position */}
           {peakPhoto && (
-            <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold font-mono-num text-[#16A34A]">
-                  02 · {media.photos.labelPeak || 'Peak Movement'}
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-2.5 sm:p-3.5 flex flex-col gap-2 sm:gap-3">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[10px] sm:text-[11px] font-bold font-mono-num text-[#16A34A] truncate">
+                  02 · {media.photos.labelPeak || 'Peak'}
                 </span>
                 {spec?.concentricBreath && (
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 capitalize">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 capitalize shrink-0 hidden sm:inline">
                     {spec.concentricBreath}
                   </span>
                 )}
               </div>
 
-              <div className="rounded-xl bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden h-56 sm:h-64 flex items-center justify-center">
+              <div className="rounded-xl bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden h-32 sm:h-48 md:h-56 flex items-center justify-center">
                 {!imgErrors.peak ? (
                   <img
                     src={peakPhoto}
@@ -106,18 +106,18 @@ export const ExercisePostureSequence: React.FC<ExercisePostureSequenceProps> = (
                     className="w-full h-full object-contain"
                   />
                 ) : (
-                  <div className="flex flex-col items-center gap-1.5 text-slate-400 p-4 text-center">
-                    <ImageIcon className="w-6 h-6" />
-                    <span className="text-xs">Peak movement photo unavailable offline</span>
+                  <div className="flex flex-col items-center gap-1.5 text-slate-400 p-3 text-center">
+                    <ImageIcon className="w-5 h-5" />
+                    <span className="text-[11px]">Photo unavailable offline</span>
                   </div>
                 )}
               </div>
 
               <div>
-                <h3 className="font-semibold text-sm text-[#101828] dark:text-white">
-                  Controlled Peak Range &amp; Return
+                <h3 className="font-semibold text-xs sm:text-sm text-[#101828] dark:text-white">
+                  Peak Range &amp; Return
                 </h3>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {spec?.phases[3]?.cue ||
                     exercise.instructions[1] ||
                     exercise.instructions[exercise.instructions.length - 1]}

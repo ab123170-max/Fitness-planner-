@@ -150,7 +150,7 @@ export const HomeScreen: React.FC = () => {
 
       {/* Dominant Focal Card: Today's Workout */}
       <section className="grid lg:grid-cols-3 gap-4 items-stretch">
-        <div className="lg:col-span-2 relative overflow-hidden rounded-3xl bg-[#101828] text-white p-6 md:p-7 flex flex-col justify-between min-h-[240px]">
+        <div className="lg:col-span-2 relative overflow-hidden rounded-3xl bg-[#101828] text-white p-5 sm:p-6 md:p-7 flex flex-col justify-between min-h-[185px] sm:min-h-[240px]">
           <img
             src="/src/assets/images/hero_athletic_training_1796400097708.jpg"
             alt="Today's training session"
