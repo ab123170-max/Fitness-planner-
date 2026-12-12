@@ -40,7 +40,7 @@ jobs:
 
       - name: Sync web app and configure Android hybrid shell
         env:
-          FITPLANNER_WEB_URL: ${{ vars.FITPLANNER_WEB_URL || 'https://ais-pre-apc6wvfmvyau2qey4cgc2l-676545731868.asia-southeast1.run.app' }}
+          FITPLANNER_WEB_URL: https://fitnessplanner-six.vercel.app
         run: |
           npx cap sync android
           node scripts/configure-android-hybrid.mjs
