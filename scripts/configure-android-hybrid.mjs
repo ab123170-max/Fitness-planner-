@@ -25,7 +25,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const appVersion = pkg.version || '2.5.0';
 
 const DEFAULT_PRODUCTION_WEB_URL =
-  'https://ais-pre-apc6wvfmvyau2qey4cgc2l-676545731868.asia-southeast1.run.app';
+  'https://fitnessplanner-six.vercel.app';
 
 // Validate live HTTPS web URL for automatic Web-to-APK sync
 let webAppUrl = (
